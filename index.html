@@ -76,70 +76,29 @@ button:disabled{opacity:.45;cursor:default}
 #toast.show{opacity:1}
 .linkbox{font:14px "Share Tech Mono",monospace;word-break:break-all;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;user-select:all}
 @media (prefers-reduced-motion:reduce){.dot.on,#liveBtn::before{animation:none!important}}
-/* ---------- landing ---------- */
-.lp{display:grid;gap:22px}
-.lp-sign{position:relative;text-align:center;background:var(--plum);color:#f8e9ee;border-radius:18px;padding:26px 18px 22px;box-shadow:0 18px 36px -22px rgba(40,15,30,.7);overflow:hidden}
-.lp-bulbs{position:absolute;inset:7px;border-radius:13px;pointer-events:none;
-  background:
-    radial-gradient(circle,#ffe7b8 0 2.6px,transparent 3.4px) 0 0/20px 8px repeat-x,
-    radial-gradient(circle,#ffe7b8 0 2.6px,transparent 3.4px) 0 100%/20px 8px repeat-x;
-  opacity:.95;animation:chase 1.2s steps(2) infinite}
-.lp-bulbs::before,.lp-bulbs::after{content:"";position:absolute;top:10px;bottom:10px;width:8px;background:radial-gradient(circle,#ffe7b8 0 2.6px,transparent 3.4px) 50% 0/8px 20px repeat-y}
-.lp-bulbs::before{left:-2px}.lp-bulbs::after{right:-2px}
-@keyframes chase{50%{background-position:10px 0,10px 100%;filter:brightness(1.25)}}
-.lp-kicker{margin:6px 0 2px;font:500 13px Jost,sans-serif;letter-spacing:.02em;color:#e9b8c2}
-.lp-title{font:500 clamp(42px,12vw,64px)/1 "Cormorant Garamond",Georgia,serif;margin:0;color:#fff4f6;text-shadow:0 0 18px rgba(255,190,205,.45)}
-.lp-title em{font-style:italic;color:#f4b6c2;display:inline-block;animation:glow 3.2s ease-in-out infinite}
-@keyframes glow{50%{text-shadow:0 0 22px rgba(255,170,190,.9)}}
-.lp-tag{margin:8px 0 4px;font:italic 20px "Cormorant Garamond",serif;color:#e8d3da}
-
-.lp-stage{position:relative;display:grid;justify-items:center;padding-top:6px}
-.lp-booth{position:relative;width:min(230px,62vw);cursor:pointer;outline:none;animation:bob 4.5s ease-in-out infinite;transform-origin:50% 100%}
-.lp-booth:focus-visible{outline:2px solid var(--rose);outline-offset:6px;border-radius:14px}
-@keyframes bob{50%{transform:translateY(-4px) rotate(-.6deg)}}
-.lp-roof{height:34px;background:#b9767e;border-radius:14px 14px 4px 4px;display:grid;place-items:center;box-shadow:inset 0 -4px 0 rgba(0,0,0,.12)}
-.lp-open{font:400 17px "Bebas Neue",Impact,sans-serif;color:#fff2e6;background:#3b2433;padding:1px 10px;border-radius:5px;letter-spacing:.08em;animation:blink 2.4s steps(1) infinite}
-@keyframes blink{0%,70%,100%{opacity:1}75%,85%{opacity:.3}}
-.lp-win{position:relative;margin:0 8px;aspect-ratio:4/4.3;background:#21141c;overflow:hidden;border-left:8px solid #8b6e86;border-right:8px solid #8b6e86}
-.lp-inside{position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(circle at 50% 35%,#4a2a3f,#1d1118)}
-.lp-duo{width:86%;margin-top:18%}
-.lp-p1,.lp-p2{transition:transform .8s cubic-bezier(.3,1.4,.5,1)}
-.lp-mini-heart{opacity:0;transform-origin:60px 34px;transform:scale(.3);transition:all .6s .3s}
-.lp-cheese{position:absolute;top:12%;font:italic 20px "Cormorant Garamond",serif;color:#f4b6c2;opacity:0;transition:opacity .4s .3s}
-.lp-booth.peek .lp-p1{transform:translateX(9px)}.lp-booth.peek .lp-p2{transform:translateX(-9px)}
-.lp-booth.peek .lp-mini-heart{opacity:1;transform:scale(1)}
-.lp-booth.peek .lp-cheese{opacity:1}
-.lp-curtain{position:absolute;top:0;bottom:0;width:52%;background:repeating-linear-gradient(90deg,#8e2f45 0 9px,#a8394f 9px 15px,#7a2639 15px 20px);transition:transform .7s cubic-bezier(.6,0,.3,1);box-shadow:inset 0 -14px 18px rgba(0,0,0,.25)}
-.lp-curtain.l{left:0;transform-origin:0 0;animation:sway 5s ease-in-out infinite}
-.lp-curtain.r{right:0;transform-origin:100% 0;animation:sway 5s ease-in-out infinite reverse}
-@keyframes sway{50%{transform:skewX(1.6deg)}}
-.lp-booth.peek .lp-curtain{animation:none}
-.lp-booth.peek .lp-curtain.l{transform:scaleX(.18)}
-.lp-booth.peek .lp-curtain.r{transform:scaleX(.18)}
-.lp-flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
-.lp-flash.on{animation:flash .7s ease-out}
-@keyframes flash{0%{opacity:.95}100%{opacity:0}}
-.lp-panel{position:relative;height:54px;background:#b9767e;border-radius:0 0 10px 10px;margin:0 0;display:flex;align-items:center;justify-content:space-between;padding:0 14px;box-shadow:inset 0 4px 0 rgba(0,0,0,.08)}
-.lp-coin{font:500 11px Jost,sans-serif;color:#fff2e6;background:rgba(59,36,51,.55);padding:3px 8px;border-radius:99px}
-.lp-slot{width:58px;height:7px;border-radius:4px;background:#3b2433;box-shadow:inset 0 2px 2px rgba(0,0,0,.5)}
-.lp-chute{position:absolute;right:14px;top:calc(100% - 20px);width:58px;height:200px;overflow:hidden;pointer-events:none}
-.lp-strip{position:absolute;left:4px;right:4px;top:0;background:#fbf6ef;border-radius:2px;box-shadow:0 8px 14px -8px rgba(40,20,30,.5);transform:translateY(-100%);animation:print 8s cubic-bezier(.45,.05,.4,1) infinite}
-.lp-frames{display:block;width:100%}
-.lp-names{display:block;text-align:center;font:400 9px "Bebas Neue",Impact,sans-serif;color:#b8302f;padding:1px 2px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-@keyframes print{0%,6%{transform:translateY(-100%);opacity:1}38%,80%{transform:translateY(4px);opacity:1}94%,100%{transform:translateY(4px);opacity:0}}
-.lp-hint{margin:196px 0 0;font:italic 17px "Cormorant Garamond",serif;color:var(--mute)}
-.lp-floaters{position:absolute;inset:-10px 0 auto;height:260px;pointer-events:none}
-.lp-floaters i{position:absolute;bottom:40px;width:14px;height:14px;opacity:0;animation:rise 3.6s ease-out forwards}
-.lp-floaters i svg{width:100%;height:100%}
-@keyframes rise{10%{opacity:.9}100%{opacity:0;transform:translate(var(--dx),-190px) rotate(var(--rot)) scale(.7)}}
-.lp-card{position:relative}
-.lp-steps{list-style:none;margin:0;padding:0;display:grid;gap:10px}
-.lp-steps li{display:grid;grid-template-columns:40px minmax(0,1fr);column-gap:12px;align-items:center;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
-.lp-steps svg{grid-row:span 2;width:30px;height:30px;stroke:var(--rose);fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;justify-self:center}
-.lp-steps b{font:italic 500 21px/1.1 "Cormorant Garamond",serif}
-.lp-steps span{font-size:14px;color:var(--mute)}
-.lp.leaving .lp-booth .lp-curtain.l,.lp.leaving .lp-booth .lp-curtain.r{transform:scaleX(.05)}
-@media (prefers-reduced-motion:reduce){.lp-bulbs,.lp-title em,.lp-booth,.lp-curtain,.lp-open,.lp-strip{animation:none!important}.lp-strip{transform:translateY(4px)}.lp-floaters{display:none}}
+/* ---------- landing: one bold statement ---------- */
+body.landing{background:#1f1419;color:#f6ece2}
+body.landing main{max-width:720px}
+.lp{min-height:calc(100svh - 70px);display:flex;flex-direction:column;justify-content:center;gap:18px;padding:8px 0}
+.lp-kick{margin:0;font:500 14px Jost,sans-serif;color:#e7a3ad}
+.lp-title{margin:0;font:400 clamp(92px,27vw,200px)/.8 "Bebas Neue",Impact,"Arial Narrow",sans-serif;letter-spacing:-.005em;color:#f6ece2;text-transform:uppercase}
+.lp-title span{display:block}
+.lp-title i{font-style:normal;color:#e7a3ad}
+.lp-a,.lp-b{animation:meet 1.5s cubic-bezier(.2,.8,.2,1) .15s both}
+.lp-a{--from:-22vw}.lp-b{--from:22vw}
+@keyframes meet{from{transform:translateX(var(--from));opacity:0}to{transform:none;opacity:1}}
+.lp-tag{margin:4px 0 6px;font:400 19px/1.4 Jost,sans-serif;color:#cdbdb4}
+.lp-form{display:grid;gap:10px;max-width:420px;margin-top:6px}
+.lp-form label{color:#a8968e;font-size:14px;margin:0}
+.lp-form input{background:transparent;border:0;border-bottom:2px solid #6b5560;border-radius:0;color:#f6ece2;font:500 24px Jost,sans-serif;padding:6px 0 8px}
+.lp-form input::placeholder{color:#6b5560}
+.lp-form input:focus-visible{outline:none;border-bottom-color:#e7a3ad}
+.lp-form #go{margin-top:8px;min-height:56px;font-size:18px;background:#e7a3ad;border-color:#e7a3ad;color:#1f1419;border-radius:14px}
+.lp-own{background:transparent;border:1px solid #4a3942;color:#e8dcd4;border-radius:14px}
+.lp-note{margin:0;font-size:13px;color:#8d7b74}
+.tools{justify-content:center}
+.tools button{min-height:40px;font-size:14px}
+@media (prefers-reduced-motion:reduce){.lp-a,.lp-b{animation:none}}
 </style>
 </head>
 <body>
@@ -151,60 +110,20 @@ button:disabled{opacity:.45;cursor:default}
 
   <!-- landing -->
   <section id="landing" class="lp">
-    <div class="lp-sign">
-      <span class="lp-bulbs" aria-hidden="true"></span>
-      <p class="lp-kicker">photo booth for two</p>
-      <h1 class="lp-title">Almost <em>Together</em></h1>
-      <p class="lp-tag">Same strip, different places.</p>
-    </div>
+    <p class="lp-kick" id="lpKick">A photobooth for two</p>
+    <h1 class="lp-title"><span class="lp-a">Almost</span><span class="lp-b">Together<i>.</i></span></h1>
+    <p class="lp-tag" id="lpTag">Two people. Two places. One strip.</p>
 
-    <div class="lp-stage">
-      <div class="lp-floaters" id="floaters" aria-hidden="true"></div>
-      <div class="lp-booth" id="booth" role="button" tabindex="0" aria-label="Peek inside the booth">
-        <div class="lp-roof"><span class="lp-open" aria-hidden="true">OPEN</span></div>
-        <div class="lp-win">
-          <div class="lp-inside" aria-hidden="true">
-            <svg viewBox="0 0 120 90" class="lp-duo">
-              <g class="lp-p1"><circle cx="40" cy="44" r="15" fill="#f3d3bd"/><path d="M25 42a15 15 0 0 1 30 0c-4-7-26-7-30 0z" fill="#3b2433"/><circle cx="35" cy="45" r="1.8" fill="#3b2433"/><circle cx="45" cy="45" r="1.8" fill="#3b2433"/><path d="M35 51q5 4 10 0" stroke="#a5525c" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M22 90q18-34 36 0" fill="#b9767e"/></g>
-              <g class="lp-p2"><circle cx="80" cy="44" r="15" fill="#e2b393"/><path d="M65 40a15 15 0 0 1 30 0l2 14c-3-10-6-14-17-14s-14 4-17 14z" fill="#5a3a2e"/><circle cx="75" cy="45" r="1.8" fill="#3b2433"/><circle cx="85" cy="45" r="1.8" fill="#3b2433"/><path d="M75 51q5 4 10 0" stroke="#a5525c" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M62 90q18-34 36 0" fill="#8b6e86"/></g>
-              <path class="lp-mini-heart" d="M60 30c-3-4-9-1-6 4l6 6 6-6c3-5-3-8-6-4z" fill="#e88a96"/>
-            </svg>
-            <span class="lp-cheese">say cheese</span>
-          </div>
-          <div class="lp-curtain l"></div><div class="lp-curtain r"></div>
-          <div class="lp-flash"></div>
-        </div>
-        <div class="lp-panel">
-          <span class="lp-coin">insert smile</span>
-          <span class="lp-slot"></span>
-        </div>
-        <div class="lp-chute">
-          <div class="lp-strip" id="lpStrip" aria-hidden="true">
-            <svg viewBox="0 0 60 200" class="lp-frames">
-              <g id="lpFrameDefs"></g>
-            </svg>
-            <span class="lp-names" id="lpNames">you &amp; ♡</span>
-          </div>
-        </div>
-      </div>
-      <p class="lp-hint">tap the booth</p>
-    </div>
-
-    <section id="enter" class="card stack lp-card">
-      <p class="big" id="enterTitle">Open a booth for two</p>
-      <div><label for="nm">Your first name</label>
-        <input id="nm" type="text" maxlength="20" autocomplete="given-name" placeholder="e.g. Bona"></div>
+    <section id="enter" class="lp-form">
+      <p class="big hidden" id="enterTitle"></p>
+      <label for="nm">Your first name</label>
+      <input id="nm" type="text" maxlength="20" autocomplete="given-name" placeholder="Bona">
       <button id="go">Step inside</button>
-      <p class="note">Your camera and microphone turn on when you step inside. The video call isn't recorded.</p>
-      <p class="note hidden" id="inapp"><strong>Opened inside WhatsApp or another app?</strong> Tap ⋮ and choose "Open in Chrome" (or Safari) so your camera stays on.</p>
-      <p class="note hidden" id="driveNote">Finished strips and their photos are saved to the booth owner's Google Drive.</p>
+      <button id="ownBooth" class="lp-own hidden">Start my own booth instead</button>
+      <p class="lp-note">Your camera turns on when you step inside. The call isn't recorded.</p>
+      <p class="lp-note hidden" id="inapp">Opened inside WhatsApp or another app? Tap ⋮ and choose "Open in Chrome" (or Safari) so your camera stays on.</p>
+      <p class="lp-note hidden" id="driveNote">Finished strips are saved to the booth owner's Google Drive.</p>
     </section>
-
-    <ol class="lp-steps">
-      <li><svg viewBox="0 0 24 24"><path d="M5 21V4h11v17M16 7l3 1v13"/><circle cx="13" cy="13" r=".8"/></svg><b>Step inside</b><span>Your camera turns on, and the booth opens.</span></li>
-      <li><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></svg><b>Send the link</b><span>They tap it, wherever they are. Only two fit inside.</span></li>
-      <li><svg viewBox="0 0 24 24"><path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg><b>Smile together</b><span>Press for each photo. Your strip prints in 3D, live.</span></li>
-    </ol>
   </section>
 
   <!-- room full -->
@@ -246,6 +165,12 @@ button:disabled{opacity:.45;cursor:default}
 
     <button class="shutter" id="shoot" disabled>Waiting for them to step in</button>
     <p class="note" id="shootNote" style="text-align:center"></p>
+
+    <div class="row tools">
+      <button class="ghost" id="reconnect">Reconnect</button>
+      <button class="ghost" id="changeBooth">Change booth</button>
+    </div>
+    <p class="note" style="text-align:center">Stuck? <b>Reconnect</b> tries again. <b>Change booth</b> opens a fresh room with a new link, and brings them along if they're inside.</p>
 
     <div class="thumbs" id="thumbs"></div>
 
@@ -747,6 +672,21 @@ function onJoin(p){
   if(fresh){ resetRound(false); sendMsg({t:"hello",name:myName,tz,r:round,look}); toast(them.name+" stepped in"); }
   renderSeats(); renderControls();
 }
+async function leaveRoom(){
+  wantOnline=false; clearTimeout(retryT); connecting=false;
+  const r=room; room=null; try{ r && await r.disconnect(); }catch{}
+  $("#audioSink").textContent="";
+  myPubs={video:null,audio:null}; remoteId=null; them=null; remoteStream=null; remoteLive=false; weak=false; chunks={};
+  resetRound(false); renderSeats(); renderControls();
+}
+async function moveTo(newCode_, tell){
+  if(tell && remoteId){ sendMsg({t:"move",code:newCode_}); await sleep(500); }
+  await leaveRoom();
+  code=newCode_; round=1; history.replaceState(null,"","#"+code); $("#link").textContent=location.href;
+  connect();
+}
+$("#reconnect").onclick = async ()=>{ $("#reconnect").disabled=true; await leaveRoom(); setStatus("Reconnecting…"); await connect(); $("#reconnect").disabled=false; };
+$("#changeBooth").onclick = async ()=>{ const had=!!remoteId; $("#changeBooth").disabled=true; await moveTo(newCode(), true); $("#changeBooth").disabled=false; $("#invite").classList.remove("hidden"); toast(had ? "New booth opened. They'll follow you in." : "New booth opened. Send them the new link."); };
 function partnerLeft(){
   const was = them && them.name;
   remoteId=null; them=null; remoteStream=null; remoteLive=false; weak=false;
@@ -798,6 +738,7 @@ function onData(d){
     if(fr.length){ ensureSession(); session.live[otherSide()][d.n-1]={frames:fr,key:Math.min(Math.max(0,d.key|0),fr.length-1)}; maybeLive(); } }
   else if(d.t==="round" && Number.isInteger(d.r) && d.r>round){ round=d.r; resetRound(false); }
   else if(d.t==="look" && d.look) applyLook(d.look,false);
+  else if(d.t==="move" && typeof d.code==="string" && /^[a-z0-9]{4,16}$/.test(d.code) && d.code!==code){ toast((them?them.name:"They")+" moved you both to a new booth"); moveTo(d.code,false); }
 }
 
 /* ---------- status, seats, controls ---------- */
@@ -1067,52 +1008,25 @@ window.addEventListener("pagehide",()=>{ try{ room&&room.disconnect(); }catch{} 
 </script>
 <script>
 {
-/* ---------- landing: the little booth ---------- */
 const $ = s=>document.querySelector(s);
-const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
-const invited = /^#[a-z0-9]{4,16}$/.test(location.hash);
-if(invited){ document.querySelector(".lp-kicker").textContent = "you've been invited"; document.querySelector(".lp-tag").textContent = "Someone's saving you a seat."; }
-/* four tiny frames: two faces drifting closer */
-const NS="http://www.w3.org/2000/svg", g=$("#lpFrameDefs"), tints=["#f1d9dc","#e7dbe6","#f4e2d4","#f1d9dc"];
-const el=(t,a)=>{ const e=document.createElementNS(NS,t); for(const k in a) e.setAttribute(k,a[k]); return e; };
-for(let i=0;i<4;i++){
-  const y=4+i*48;
-  g.append(el("rect",{x:4,y,width:52,height:44,fill:tints[i]}));
-  const a=17+i*4.5, b=43-i*4.5;
-  g.append(el("circle",{cx:a,cy:y+22,r:7,fill:"#f3d3bd"})); g.append(el("path",{d:`M${a-7} ${y+21}a7 7 0 0 1 14 0c-2-3-12-3-14 0z`,fill:"#3b2433"}));
-  g.append(el("circle",{cx:b,cy:y+22,r:7,fill:"#e2b393"})); g.append(el("path",{d:`M${b-7} ${y+20}a7 7 0 0 1 14 0l1 6c-2-5-3-6-8-6s-6 1-8 6z`,fill:"#5a3a2e"}));
-  g.append(el("path",{d:`M${a-10} ${y+44}q10-14 20 0`,fill:"#b9767e"})); g.append(el("path",{d:`M${b-10} ${y+44}q10-14 20 0`,fill:"#8b6e86"}));
-  if(i===3) g.append(el("path",{d:`M30 ${y+9}c-1.5-2-4.5-.5-3 2l3 3 3-3c1.5-2.5-1.5-4-3-2z`,fill:"#d9606f"}));
+document.body.classList.toggle("landing", !$("#landing").classList.contains("hidden"));
+if(/^#[a-z0-9]{4,16}$/.test(location.hash)){
+  $("#lpKick").textContent = "You're invited";
+  $("#lpTag").textContent = "Someone's waiting in the booth.";
+  $("#ownBooth").classList.remove("hidden");
 }
-/* your name prints on the strip as you type */
-const nm=$("#nm"), names=$("#lpNames");
-const setNames=()=>{ names.textContent=((nm.value.trim()||"you")+" & ♡").toUpperCase(); };
-nm.addEventListener("input",setNames); setNames();
-/* floating hearts and sparkles */
-const fl=$("#floaters");
-const HEART='<svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.5-9.2C1 8 3.6 4.5 7 4.5c2 0 3.6 1.2 5 3 1.4-1.8 3-3 5-3 3.4 0 6 3.5 4.5 7.3C19.5 16.4 12 21 12 21z" fill="#e88a96"/></svg>';
-const SPARK='<svg viewBox="0 0 24 24"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" fill="#f3c46b"/></svg>';
-function puff(n){
-  if(reduce || document.hidden || $("#landing").classList.contains("hidden")) return;
-  for(let k=0;k<(n||1);k++){
-    const i=document.createElement("i"); i.innerHTML=Math.random()<.6?HEART:SPARK;
-    i.style.left=(38+Math.random()*24)+"%"; i.style.setProperty("--dx",(Math.random()*80-40).toFixed(0)+"px"); i.style.setProperty("--rot",(Math.random()*60-30).toFixed(0)+"deg");
-    i.style.animationDelay=(k*90)+"ms"; const s=10+Math.random()*10; i.style.width=i.style.height=s+"px";
-    fl.append(i); setTimeout(()=>i.remove(),4200);
-  }
+$("#ownBooth").onclick = ()=>{ history.replaceState(null,"",location.pathname); location.reload(); };
+/* keep the two big words inside the screen, whatever font loads */
+function fitTitle(){
+  const t=$(".lp-title"); if(!t || !t.offsetWidth) return;
+  t.style.fontSize=""; const base=parseFloat(getComputedStyle(t).fontSize), w=t.clientWidth;
+  let widest=0; t.querySelectorAll("span").forEach(s=>{ s.style.display="inline-block"; widest=Math.max(widest,s.getBoundingClientRect().width); s.style.display=""; });
+  if(widest>w) t.style.fontSize=Math.floor(base*w/widest*0.98)+"px";
 }
-setInterval(()=>puff(1),1600);
-/* tap the booth: curtain opens, flash, they lean in */
-const booth=$("#booth"); let peekT;
-function peek(){
-  booth.classList.add("peek"); const f=booth.querySelector(".lp-flash");
-  setTimeout(()=>{ f.classList.remove("on"); void f.offsetWidth; f.classList.add("on"); puff(6); },650);
-  clearTimeout(peekT); peekT=setTimeout(()=>booth.classList.remove("peek"),2600);
-}
-booth.addEventListener("click",peek);
-booth.addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); peek(); } });
-$("#go").addEventListener("click",()=>{ if(nm.value.trim()){ booth.classList.add("peek"); puff(4); } });
+fitTitle(); if(document.fonts) document.fonts.ready.then(fitTitle); addEventListener("resize",fitTitle);
+new MutationObserver(()=>document.body.classList.toggle("landing", !$("#landing").classList.contains("hidden"))).observe($("#landing"),{attributes:true,attributeFilter:["class"]});
 }
 </script>
+
 </body>
 </html>
