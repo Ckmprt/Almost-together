@@ -101,6 +101,24 @@ body.landing main{max-width:720px}
 @media (prefers-reduced-motion:reduce){.lp-a,.lp-b{animation:none}}
 .window.solo{grid-template-columns:1fr}.window.solo #seatR{display:none}.window.solo .seat{aspect-ratio:4/5}
 .solo-only{display:none}body.solo .solo-only{display:block}body.solo .duo-only{display:none!important}
+/* ---------- layout adapts to the device ---------- */
+body.desktop main{max-width:1180px}
+body.desktop #topbar{display:flex;align-items:baseline;gap:18px;flex-wrap:wrap}
+body.desktop #room:not(.hidden){display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:36px;align-items:start}
+body.desktop #room>*+*{margin-top:0}
+body.desktop .colA{position:sticky;top:20px}
+body.desktop .stage{height:min(80vh,780px)}
+body.desktop .window:not(.solo) .seat{aspect-ratio:3/4}
+body.desktop .window.solo{max-width:560px;margin-left:auto;margin-right:auto}
+body.desktop.landing main{max-width:1180px}
+body.desktop .lp{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(320px,1fr);column-gap:64px;align-content:center;align-items:end}
+body.desktop .lp-kick,body.desktop .lp-title,body.desktop .lp-tag{grid-column:1}
+body.desktop .lp-form{grid-column:2;grid-row:1 / span 3;align-self:end;max-width:none;margin:0 0 10px}
+body.desktop .lp-title{font-size:clamp(120px,14vw,230px)}
+body.phone .shutter{position:sticky;bottom:max(12px,env(safe-area-inset-bottom));z-index:4;box-shadow:0 12px 28px -10px rgba(60,20,35,.55)}
+body.phone .tools button{flex:1}
+body.phone .stage{height:min(70svh,620px)}
+body.solo .thumbs div{grid-template-columns:1fr}body.solo .thumbs span{display:none}
 </style>
 </head>
 <body>
@@ -138,6 +156,7 @@ body.landing main{max-width:720px}
 
   <!-- booth -->
   <section id="room" class="stack hidden">
+  <div class="colA stack">
     <div class="booth">
       <div class="window" id="window">
         <div class="seat" id="seatL"></div>
@@ -176,6 +195,8 @@ body.landing main{max-width:720px}
     <p class="note duo-only" style="text-align:center">Stuck? <b>Reconnect</b> tries again. <b>Change booth</b> opens a fresh room with a new link, and brings them along if they're inside.</p>
 
     <div class="thumbs" id="thumbs"></div>
+  </div>
+  <div class="colB stack">
 
     <div class="card stack">
       <div><label>Filter</label><div class="chips" id="filters"></div></div>
@@ -206,6 +227,7 @@ body.landing main{max-width:720px}
       </div>
       <p class="note" id="driveSaved" style="text-align:center"></p>
     </section>
+  </div>
   </section>
 </main>
 <div id="toast" role="status"></div>
@@ -1044,6 +1066,21 @@ if(navigator.canShare && navigator.canShare({files:[new File([""],"a.png",{type:
 window.addEventListener("pagehide",()=>{ try{ room&&room.disconnect(); }catch{} });
 }
 
+</script>
+<script>
+{
+/* phone or desktop? decide from screen width and how it's used, and re-check on rotate/resize */
+const isMobileUA = /Android|iPhone|iPod|Mobile|Windows Phone/i.test(navigator.userAgent);
+function detectDevice(){
+  const w = window.innerWidth, coarse = window.matchMedia && matchMedia("(pointer:coarse)").matches;
+  const desktop = w >= 900 && !(isMobileUA && w < 1000);
+  const phone = !desktop && (w < 700 || (isMobileUA && coarse));
+  document.body.classList.toggle("desktop", desktop);
+  document.body.classList.toggle("phone", phone);
+  document.body.classList.toggle("tablet", !desktop && !phone);
+}
+detectDevice(); addEventListener("resize", detectDevice); addEventListener("orientationchange", ()=>setTimeout(detectDevice,200));
+}
 </script>
 <script>
 {
