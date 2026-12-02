@@ -123,6 +123,11 @@ button:disabled{opacity:.45;cursor:default}
       </div>
     </div>
 
+    <div id="elsewhere" class="card stack hidden">
+      <p class="note"><strong>This booth is open on another tab or device.</strong> Only one can be inside at a time.</p>
+      <div class="row"><button id="useHere">Use it here</button></div>
+    </div>
+
     <div id="invite" class="card stack">
       <p class="note">Send this link to them. The booth opens when you're both inside. A third person who opens it can't get in.</p>
       <div class="linkbox" id="link"></div>
@@ -165,13 +170,15 @@ button:disabled{opacity:.45;cursor:default}
   </section>
 </main>
 <div id="toast" role="status"></div>
+<div id="audioSink" hidden></div>
 
 <script>
-/* Connection library (PeerJS). Loads from unpkg, falls back to jsDelivr. */
-window.__pj = new Promise(res=>{
-  if(window.Peer) return res(true);
-  const add=(src,next)=>{ const s=document.createElement("script"); s.src=src; s.onload=()=>res(true); s.onerror=next; document.head.append(s); };
-  add("https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js",()=>add("https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js",()=>res(!!window.Peer)));
+/* Connection library (LiveKit). Loads from jsDelivr, falls back to unpkg. */
+window.__lk = new Promise(res=>{
+  if(window.LivekitClient) return res(true);
+  const srcs=["https://cdn.jsdelivr.net/npm/livekit-client@2/dist/livekit-client.umd.min.js","https://cdn.jsdelivr.net/npm/livekit-client@2/dist/livekit-client.umd.js","https://unpkg.com/livekit-client@2/dist/livekit-client.umd.js"];
+  const next=i=>{ if(window.LivekitClient) return res(true); if(i>=srcs.length) return res(false); const s=document.createElement("script"); s.src=srcs[i]; s.onload=()=>{ if(window.LivekitClient) res(true); else next(i+1); }; s.onerror=()=>next(i+1); document.head.append(s); };
+  next(0);
 });
 </script>
 <script>
@@ -444,23 +451,16 @@ window.AT_renderBack = async function(o){
 <script>
 {
 /* =====================================================================
-   SETUP — the two things to fill in
-   1. TURN relay (makes video connect on mobile networks that block direct links)
-   2. DRIVE_URL: the Google Apps Script web app that saves strips to the owner's Drive
+   SETUP: two values from your booth set-up
+   LIVEKIT_URL  : your LiveKit project URL (starts with wss://)
+   BOOTH_SERVER : your Google Apps Script web app URL (room passes + Drive saving)
    ===================================================================== */
-const TURN = {
-  urls: [],          // e.g. ["turn:relay1.expressturn.com:3478?transport=udp","turn:relay1.expressturn.com:3478?transport=tcp","turns:relay1.expressturn.com:443?transport=tcp"]
-  username: "",
-  credential: ""
-};
-const DRIVE_URL = "";
+const LIVEKIT_URL = "";
+const BOOTH_SERVER = "";
 const DRIVE_KEY = "RhbAenTTNwWugTRC52Hb9NRT";
+const DRIVE_URL = BOOTH_SERVER;
 
 /* ---------- settings ---------- */
-const PREFIX = "almost-together-v2-";
-const ICE = {iceServers:[{urls:["stun:stun.l.google.com:19302","stun:stun.cloudflare.com:3478"]}], iceCandidatePoolSize:4};
-if(TURN.urls.length && TURN.username) ICE.iceServers.push({urls:TURN.urls, username:TURN.username, credential:TURN.credential});
-const HAS_RELAY = ICE.iceServers.length>1;
 const FILTERS = [
   {id:"bloom",name:"Soft Bloom",css:"sepia(.12) saturate(.92) brightness(1.06) contrast(.92)"},
   {id:"letter",name:"Old Letter",css:"sepia(.55) contrast(.86) brightness(1.04)"},
@@ -483,12 +483,12 @@ const loadImg = src=>new Promise((res,rej)=>{ const i=new Image(); i.onload=()=>
 
 /* ---------- state ---------- */
 let code = (location.hash.slice(1).match(/^[a-z0-9]{4,16}$/)||[])[0] || "";
-let myName = ls.get("at-name")||"", role = null, peer = null, conn = null, call = null;
-let localStream = null, remoteStream = null, them = null, remoteLive = false, route = "";
+let myName = ls.get("at-name")||"", role = "host";
+let localStream = null, remoteStream = null, them = null, remoteLive = false;
 let look = {filter:"bloom", style:"movie", caption:""};
 let round = 1, session = null, counting = false, stripDone = false;
-const CID = ls.get("at-cid") || (()=>{ const v=newCode()+newCode(); ls.set("at-cid",v); return v; })();
-let restarting = false, live = {frames:[], playing:false, ready:false}, pendingSnap = 0, stripBlob = null, rendered = "", drawToken = 0, lastSeen = 0, knockFails = 0, recalls = 0, wakeLock = null;
+const CID = (()=>{ let v=ls.get("at-cid"); if(!v || !/^[a-z0-9]{6,40}$/.test(v)){ v=newCode()+newCode(); ls.set("at-cid",v); } return v; })();
+let restarting = false, live = {frames:[], playing:false, ready:false}, pendingSnap = 0, stripBlob = null, rendered = "", drawToken = 0, wakeLock = null;
 
 /* ---------- entry ---------- */
 $("#nm").value = myName;
@@ -505,12 +505,13 @@ $("#go").onclick = async ()=>{
   $("#enter").classList.add("hidden"); $("#room").classList.remove("hidden");
   $("#link").textContent = location.href;
   buildChips(); renderSeats(); renderThumbs(); renderControls(); keepAwake();
-  const ok = await window.__pj;
-  if(!ok || !window.Peer){ setStatus("Couldn't load the connection. Check your internet and reload."); return; }
-  claim();
+  const ok = await window.__lk;
+  if(!ok || !LK()){ setStatus("Couldn't load the connection. Check your internet and reload."); return; }
+  connect();
 };
 $("#newBooth").onclick = ()=>{ location.hash=""; location.reload(); };
 $("#retryFull").onclick = ()=>location.reload();
+$("#useHere").onclick = ()=>{ $("#elsewhere").classList.add("hidden"); connect(); };
 $("#camBack").onclick = ()=>{ $("#camBack").classList.add("hidden"); restartCamera(); };
 async function startCamera(){
   if(!window.isSecureContext || !navigator.mediaDevices){ toast("The camera only works when this page is opened from its https link."); return false; }
@@ -534,7 +535,8 @@ async function restartCamera(){
     const s = await navigator.mediaDevices.getUserMedia(CAM);
     s.getAudioTracks().forEach(t=>t.enabled=micOn);
     localStream = s; watchTrack();
-    try{ const pc=call&&call.peerConnection; if(pc) for(const snd of pc.getSenders()){ const nt=s.getTracks().find(t=>snd.track ? t.kind===snd.track.kind : false); if(nt) await snd.replaceTrack(nt); } }catch{}
+    try{ if(myPubs.video && myPubs.video.track) await myPubs.video.track.replaceTrack(s.getVideoTracks()[0]); }catch{}
+    try{ if(myPubs.audio && myPubs.audio.track) await myPubs.audio.track.replaceTrack(s.getAudioTracks()[0]); }catch{}
     $("#camBack").classList.add("hidden");
   }catch(e){ $("#camBack").classList.remove("hidden"); }
   restarting = false; renderSeats();
@@ -547,143 +549,137 @@ setInterval(()=>{
 },2000);
 async function keepAwake(){ try{ if("wakeLock" in navigator){ wakeLock = await navigator.wakeLock.request("screen"); } }catch{} }
 
-/* ---------- connection: first in holds the room, second joins, third is turned away ---------- */
-function destroyPeer(){ try{ peer && peer.destroy(); }catch{} peer=null; }
-function claim(){
-  destroyPeer(); role=null;
-  const p = new Peer(PREFIX+code,{config:ICE, debug:0}); peer = p;
-  p.on("open",()=>{ if(peer!==p) return; role="host"; knockFails=0; renderSeats(); renderControls(); });
-  p.on("connection",c=>onIncoming(c));
-  p.on("call",c=>onIncomingCall(c));
-  p.on("disconnected",()=>{ if(peer===p && !p.destroyed) setTimeout(()=>{ try{ if(peer===p && p.disconnected && !p.destroyed) p.reconnect(); }catch{} },1000); });
-  p.on("error",e=>{
-    if(peer!==p) return;
-    if(e.type==="unavailable-id") joinAsGuest();
-    else if(["network","server-error","socket-error","socket-closed"].includes(e.type)){ setStatus("Connection hiccup. Retrying…"); setTimeout(()=>{ if(peer===p) claim(); },2500); }
-  });
+/* ---------- connection: a LiveKit room on a real server (two people at most) ---------- */
+const LK = ()=>window.LivekitClient;
+const enc = new TextEncoder(), dec = new TextDecoder(), CHUNK = 12000;
+let room = null, connecting = false, wantOnline = false, myPubs = {video:null,audio:null}, remoteId = null, retryT = null, chunks = {}, weak = false;
+async function getPass(){
+  const u = BOOTH_SERVER+"?action=token&room="+encodeURIComponent(code)+"&id="+encodeURIComponent(CID)+"&name="+encodeURIComponent(myName);
+  const r = await fetch(u,{cache:"no-store"}); const j = await r.json();
+  if(!j.ok || !j.token) throw new Error(j.error||"no pass");
+  return j;
 }
-function joinAsGuest(){
-  destroyPeer(); role=null;
-  const p = new Peer({config:ICE, debug:0}); peer = p;
-  p.on("open",()=>{
-    if(peer!==p) return;
-    setStatus(knockFails ? "Still trying to reach them…" : "Knocking on the booth…");
-    const c = p.connect(PREFIX+code,{reliable:true});
-    let answered=false;
-    c.on("open",()=>{ c.send({t:"hello",name:myName,tz,cid:CID}); });
-    c.on("data",d=>{
-      if(!d||typeof d!=="object") return;
-      if(d.t==="full"){ answered=true; showFull(); return; }
-      if(d.t==="welcome" && !answered){
-        answered=true; role="guest"; conn=c; knockFails=0;
-        them={name:clean(d.name,20)||"Them",tz:clean(d.tz,60)};
-        if(Number.isInteger(d.r) && d.r>0) round=d.r;
-        resetRound(false);
-        if(d.look) applyLook(d.look,false);
-        wireConn(); placeCall(); renderSeats(); renderControls(); return;
-      }
-      if(answered && conn===c) onData(d);
-    });
-    c.on("close",()=>{ if(conn===c) partnerLeft(); });
-    setTimeout(()=>{ if(!answered && peer===p){ knockFails++; if(knockFails>=2) setStatus(HAS_RELAY ? "Can't reach them yet. Still trying…" : "Can't reach them. Your networks may be blocking a direct connection."); claim(); } },12000);
-  });
-  p.on("error",e=>{
-    if(peer!==p) return;
-    if(e.type==="peer-unavailable") setTimeout(()=>{ if(peer===p) claim(); },1000);
-    else if(["network","server-error","socket-error","socket-closed"].includes(e.type)) setTimeout(()=>{ if(peer===p) claim(); },2500);
-  });
-  p.on("disconnected",()=>{ if(peer===p && !p.destroyed) setTimeout(()=>{ try{ if(peer===p && p.disconnected && !p.destroyed) p.reconnect(); }catch{} },1000); });
-}
-function onIncoming(c){
-  let greeted=false;
-  c.on("data",d=>{
-    if(!d||typeof d!=="object") return;
-    if(d.t==="hello" && !greeted){
-      if(conn && conn.open && conn!==c){
-        const same = them && d.cid && d.cid===them.cid, stale = Date.now()-lastSeen>8000;
-        if(!same && !stale){ c.send({t:"full"}); setTimeout(()=>{try{c.close()}catch{}},800); return; }
-        const old=conn; conn=null; try{ call&&call.close(); }catch{} call=null; remoteStream=null; remoteLive=false; try{ old.close(); }catch{}
-      }
-      greeted=true; conn=c; them={name:clean(d.name,20)||"Them",tz:clean(d.tz,60),cid:clean(d.cid,40)};
-      resetRound(false);
-      c.send({t:"welcome",name:myName,tz,look,r:round}); wireConn(); renderSeats(); renderControls();
-      toast(them.name+" stepped in");
-      return;
-    }
-    if(greeted && conn===c) onData(d);
-  });
-  c.on("close",()=>{ if(conn===c) partnerLeft(); });
-}
-function wireConn(){ lastSeen=Date.now(); recalls=0; }
-setInterval(()=>{ if(!conn) return; send({t:"ping"}); if(Date.now()-lastSeen>25000){ const c=conn; try{c.close()}catch{} if(conn===c) partnerLeft(); } },5000);
-function onIncomingCall(c){
-  if(!conn || c.peer!==conn.peer){ try{c.close()}catch{} return; }
-  try{ call && call!==c && call.close(); }catch{}
-  call = c; c.answer(localStream); wireCall(c);
-}
-function placeCall(){
-  if(!peer||!conn) return;
-  try{ call && call.close(); }catch{}
-  remoteLive=false; renderControls();
-  call = peer.call(conn.peer, localStream); wireCall(call);
-  setTimeout(()=>{ if(conn && !remoteLive && role==="guest") recall(); },15000);
-}
-function recall(){
-  if(!conn) return;
-  recalls++;
-  if(recalls>=2 && !HAS_RELAY) setStatus("Video can't get through. Your networks may need the relay set up.");
-  if(role==="guest") placeCall(); else send({t:"recall"});
-}
-function wireCall(c){
-  c.on("stream",s=>{ if(call!==c) return; remoteStream=s; renderSeats(); });
-  c.on("close",()=>{ if(call===c){ remoteStream=null; remoteLive=false; renderSeats(); renderControls(); } });
-  c.on("error",()=>{});
-  const watch=()=>{ const pc=c.peerConnection; if(!pc){ setTimeout(watch,300); return; }
-    pc.addEventListener("iceconnectionstatechange",()=>{
-      if(call!==c) return;
-      const s=pc.iceConnectionState;
-      if(s==="failed") recall();
-      else if(s==="disconnected"){ setStatus("Connection wobbling…"); setTimeout(()=>{ if(call===c && pc.iceConnectionState==="disconnected") recall(); },5000); }
-      else if(s==="connected"||s==="completed"){ recalls=0; readRoute(pc); }
-    }); };
-  watch();
-}
-async function readRoute(pc){
+async function connect(){
+  if(connecting || !LK()) return;
+  if(!BOOTH_SERVER){ setStatus("This booth isn't set up yet (missing booth server)."); return; }
+  connecting = true; wantOnline = true; clearTimeout(retryT); $("#elsewhere").classList.add("hidden");
+  setStatus(them ? "Reconnecting…" : "Opening the booth…");
+  let r = null;
   try{
-    const st = await pc.getStats(); let pair=null, cands={};
-    st.forEach(r=>{ if(r.type==="transport" && r.selectedCandidatePairId) pair=st.get(r.selectedCandidatePairId); if(r.type==="local-candidate") cands[r.id]=r; });
-    if(!pair) st.forEach(r=>{ if(r.type==="candidate-pair" && r.nominated && r.state==="succeeded") pair=r; });
-    const lc = pair && cands[pair.localCandidateId];
-    route = lc ? (lc.candidateType==="relay" ? "via relay" : "direct") : "";
-  }catch{ route=""; }
-  renderControls();
+    const pass = await getPass();
+    r = new (LK().Room)({adaptiveStream:false, dynacast:true, disconnectOnPageLeave:true});
+    wireRoom(r);
+    room = r;
+    await r.connect(pass.url || LIVEKIT_URL, pass.token, {autoSubscribe:true});
+    const others = [...r.remoteParticipants.values()].filter(p=>p.identity!==CID);
+    if(others.length >= 2){ wantOnline=false; await r.disconnect(); connecting=false; return showFull(); }
+    others.forEach(onJoin);
+    await publishCamera();
+    connecting = false; setStatus(""); renderSeats(); renderControls();
+  }catch(e){
+    connecting = false; if(r && room===r){ room=null; try{ await r.disconnect(); }catch{} }
+    const msg = String(e && e.message || e);
+    if(/full|max(imum)? ?participant|participants? limit|exceed/i.test(msg)){ wantOnline=false; return showFull(); }
+    setStatus(/keys missing/i.test(msg) ? "The booth isn't set up yet (LiveKit keys missing in the script)." : "Couldn't open the booth. Trying again…");
+    retryT = setTimeout(connect, 3000);
+  }
+}
+function wireRoom(r){
+  const E = LK().RoomEvent;
+  r.on(E.ParticipantConnected, p=>{ if(room===r) onJoin(p); });
+  r.on(E.ParticipantDisconnected, p=>{ if(room===r && p.identity===remoteId) partnerLeft(); });
+  r.on(E.TrackSubscribed, (track,pub,p)=>{
+    if(room!==r || p.identity===CID) return;
+    if(!remoteId) onJoin(p);
+    if(track.kind==="video"){ remoteStream = new MediaStream([track.mediaStreamTrack]); remoteLive=false; renderSeats(); renderControls(); }
+    else if(track.kind==="audio"){ const el=track.attach(); $("#audioSink").append(el); }
+  });
+  r.on(E.TrackUnsubscribed, (track)=>{
+    try{ track.detach().forEach(el=>{ if(el.tagName==="AUDIO") el.remove(); }); }catch{}
+    if(track.kind==="video"){ remoteStream=null; remoteLive=false; renderSeats(); renderControls(); }
+  });
+  r.on(E.DataReceived, (payload,p)=>{
+    if(room!==r || !p || p.identity===CID) return;
+    if(!remoteId) onJoin(p);
+    if(p.identity!==remoteId) return;
+    let d; try{ d = JSON.parse(dec.decode(payload)); }catch{ return; }
+    if(d && typeof d==="object") onPacket(d);
+  });
+  r.on(E.Reconnecting, ()=>{ if(room===r) setStatus("Reconnecting…"); });
+  r.on(E.Reconnected, ()=>{ if(room===r){ setStatus(""); renderControls(); } });
+  r.on(E.ConnectionQualityChanged, (q,p)=>{ if(room!==r) return; const poor = q==="poor" || q==="lost"; if(p && (p.identity===CID || p.identity===remoteId)){ weak = poor; renderControls(); } });
+  r.on(E.AudioPlaybackStatusChanged, ()=>{ if(room===r && !r.canPlaybackAudio){ toast("Tap anywhere to hear them"); window.addEventListener("pointerdown",()=>{ r.startAudio().catch(()=>{}); },{once:true}); } });
+  r.on(E.Disconnected, reason=>{
+    if(room!==r) return;
+    room=null; myPubs={video:null,audio:null}; remoteStream=null; remoteLive=false;
+    const R = LK().DisconnectReason || {};
+    if(remoteId){ const was=them&&them.name; remoteId=null; them=null; if(!stripDone) resetRound(false); if(was && reason!==R.CLIENT_INITIATED) {} }
+    renderSeats(); renderControls();
+    if(reason===R.DUPLICATE_IDENTITY){ wantOnline=false; $("#elsewhere").classList.remove("hidden"); setStatus("This booth is open on another tab or device."); return; }
+    if(wantOnline){ setStatus("Connection lost. Reconnecting…"); clearTimeout(retryT); retryT=setTimeout(connect,1500); }
+  });
+}
+async function publishCamera(){
+  if(!room || !localStream) return;
+  const T = LK().Track;
+  const vt = localStream.getVideoTracks()[0], at = localStream.getAudioTracks()[0];
+  try{ if(vt) myPubs.video = await room.localParticipant.publishTrack(vt,{source:T.Source.Camera, simulcast:true, videoEncoding:{maxBitrate:1200000, maxFramerate:30}}); }catch(e){ toast("Couldn't share your camera. Retrying…"); }
+  try{ if(at) myPubs.audio = await room.localParticipant.publishTrack(at,{source:T.Source.Microphone}); }catch(e){}
+}
+function onJoin(p){
+  if(!p || p.identity===CID) return;
+  if(remoteId && remoteId!==p.identity) return;
+  const fresh = remoteId!==p.identity;
+  remoteId = p.identity;
+  role = CID < p.identity ? "host" : "guest";
+  them = {name:clean(p.name,20)||(them&&them.name)||"Them", tz:(them&&them.tz)||"", id:p.identity};
+  if(fresh){ resetRound(false); sendMsg({t:"hello",name:myName,tz,r:round,look}); toast(them.name+" stepped in"); }
+  renderSeats(); renderControls();
 }
 function partnerLeft(){
   const was = them && them.name;
-  conn=null; them=null; remoteStream=null; remoteLive=false; route="";
-  try{call&&call.close()}catch{} call=null;
+  remoteId=null; them=null; remoteStream=null; remoteLive=false; weak=false;
   if(!stripDone) resetRound(false);
   renderSeats(); renderControls(); if(was) toast(was+" stepped out");
-  if(role==="guest"){ setStatus("They stepped out. Holding the booth for them…"); setTimeout(claim,1500); }
 }
-function showFull(){ destroyPeer(); localStream && localStream.getTracks().forEach(t=>t.stop()); $("#room").classList.add("hidden"); $("#full").classList.remove("hidden"); }
-function send(o){ try{ conn && conn.open && conn.send(o); }catch{} }
+function showFull(){ wantOnline=false; clearTimeout(retryT); try{ room && room.disconnect(); }catch{} localStream && localStream.getTracks().forEach(t=>t.stop()); $("#room").classList.add("hidden"); $("#full").classList.remove("hidden"); }
+function sendMsg(o){
+  if(!room || !remoteId) return;
+  const lp = room.localParticipant, s = JSON.stringify(o);
+  const pub = str=>{ try{ return lp.publishData(enc.encode(str),{reliable:true}).catch(()=>{}); }catch{} };
+  if(s.length<=CHUNK){ pub(s); return; }
+  const id=Math.random().toString(36).slice(2,10), n=Math.ceil(s.length/CHUNK);
+  for(let i=0;i<n;i++) pub(JSON.stringify({t:"chunk",id,i,n,d:s.slice(i*CHUNK,(i+1)*CHUNK)}));
+}
+function onPacket(d){
+  if(d.t==="chunk"){
+    if(typeof d.id!=="string" || !(d.n>0 && d.n<300) || !(d.i>=0 && d.i<d.n)) return;
+    const b = chunks[d.id] || (chunks[d.id]={n:d.n,p:[],c:0,at:Date.now()});
+    if(b.p[d.i]==null){ b.p[d.i]=String(d.d); b.c++; }
+    if(b.c===b.n){ delete chunks[d.id]; let o; try{ o=JSON.parse(b.p.join("")); }catch{ return; } if(o && typeof o==="object" && o.t!=="chunk") onData(o); }
+    return;
+  }
+  onData(d);
+}
+setInterval(()=>{ const now=Date.now(); for(const k in chunks) if(now-chunks[k].at>60000) delete chunks[k]; },30000);
 
-/* camera and screen recovery when switching apps on a phone */
 document.addEventListener("visibilitychange", ()=>{
   if(document.visibilityState!=="visible" || !localStream) return;
   keepAwake();
   const vt = localStream.getVideoTracks()[0];
   if(!vt || vt.readyState==="ended" || vt.muted) restartCamera();
-  if(peer && peer.disconnected && !peer.destroyed){ try{ peer.reconnect(); }catch{} }
-  if(conn && call && call.peerConnection && ["failed","disconnected"].includes(call.peerConnection.iceConnectionState)) recall();
+  if(wantOnline && !room && !connecting) connect();
 });
 
 /* ---------- messages ---------- */
 function onData(d){
-  lastSeen = Date.now();
-  if(d.t==="ping") return;
-  if(d.t==="snap"){ if(d.r!==round) return; if(!counting && d.n===nextN()) snap(d.n); else if(counting && d.n>nextN()) pendingSnap=d.n; }
+  if(d.t==="hello"){
+    if(them){ them.name = clean(d.name,20)||them.name; them.tz = clean(d.tz,60); }
+    if(Number.isInteger(d.r) && d.r>round){ round=d.r; resetRound(false); }
+    if(d.look && role==="guest") applyLook(d.look,false);
+    renderSeats(); renderControls();
+  }
+  else if(d.t==="snap"){ if(d.r!==round) return; if(!counting && d.n===nextN()) snap(d.n); else if(counting && d.n>nextN()) pendingSnap=d.n; }
   else if(d.t==="shot" && Number.isInteger(d.n) && d.n>=1 && d.n<=4 && d.r===round && typeof d.img==="string" && d.img.startsWith("data:image/jpeg")){
     ensureSession(); session[otherSide()][d.n-1]=d.img; renderThumbs(); renderControls(); maybeDevelop(); }
   else if(d.t==="live" && Number.isInteger(d.n) && d.n>=1 && d.n<=4 && d.r===round && Array.isArray(d.frames)){
@@ -691,22 +687,21 @@ function onData(d){
     if(fr.length){ ensureSession(); session.live[otherSide()][d.n-1]={frames:fr,key:Math.min(Math.max(0,d.key|0),fr.length-1)}; maybeLive(); } }
   else if(d.t==="round" && Number.isInteger(d.r) && d.r>round){ round=d.r; resetRound(false); }
   else if(d.t==="look" && d.look) applyLook(d.look,false);
-  else if(d.t==="recall" && role==="guest") placeCall();
 }
 
 /* ---------- status, seats, controls ---------- */
 let statusMsg = "";
 function setStatus(m){ statusMsg = m||""; renderControls(); }
-function ready(){ return !!(them && conn && conn.open && remoteLive); }
+function ready(){ return !!(them && room && remoteLive); }
 const mySide = ()=>role==="guest"?"guest":"host";
 const otherSide = ()=>role==="guest"?"host":"guest";
 function nextN(){ if(!session) return 1; const a=session[mySide()]; for(let i=0;i<4;i++) if(!a[i]) return i+1; return 0; }
 function renderControls(){
   const s = $("#status"), sh=$("#shoot"), nt=$("#shootNote");
   let msg = statusMsg;
-  if(them && remoteLive){ msg = them.name+" is here"+(them.tz&&city(them.tz)!==city(tz)?" · "+city(them.tz)+" "+hm(new Date(),them.tz):"")+(route?" · "+route:""); statusMsg=""; }
+  if(them && remoteLive && !/Reconnect/.test(msg)){ msg = them.name+" is here"+(them.tz&&city(them.tz)!==city(tz)?" · "+city(them.tz)+" "+hm(new Date(),them.tz):"")+(weak?" · weak signal":""); statusMsg=""; }
   else if(them && !msg) msg = "Connecting video with "+them.name+"…";
-  else if(!them && !msg) msg = role ? "Waiting for them to open your link…" : "Opening the booth…";
+  else if(!them && !msg) msg = room ? "Waiting for them to open your link…" : "Opening the booth…";
   s.textContent = msg; $("#dot").classList.toggle("on", !!(them&&remoteLive));
   $("#invite").classList.toggle("hidden", !!them);
   const n = nextN();
@@ -732,10 +727,11 @@ function seatVideo(el,stream,mine,label){
 }
 function renderSeats(){
   const meLeft = role!=="guest";
+  $("#seatL").classList.toggle("you",meLeft); $("#seatR").classList.toggle("you",!meLeft);
   seatVideo(meLeft?$("#seatL"):$("#seatR"), localStream, true, "");
   seatVideo(meLeft?$("#seatR"):$("#seatL"), remoteStream, false, them ? "Connecting video…" : "Waiting for them to open the link");
 }
-$("#mic").onclick = ()=>{ if(!localStream) return; const tr=localStream.getAudioTracks(); const muted = tr.length && tr[0].enabled; tr.forEach(t=>t.enabled=!muted); $("#mic").textContent = muted?"Unmute mic":"Mute mic"; $("#mic").setAttribute("aria-pressed",String(!!muted)); };
+$("#mic").onclick = ()=>{ if(!localStream) return; const tr=localStream.getAudioTracks(); const muted = tr.length && tr[0].enabled; tr.forEach(t=>t.enabled=!muted); try{ const at=myPubs.audio&&myPubs.audio.track; if(at) muted ? at.mute() : at.unmute(); }catch{} $("#mic").textContent = muted?"Unmute mic":"Mute mic"; $("#mic").setAttribute("aria-pressed",String(!!muted)); };
 $("#copy").onclick = async ()=>{ const url=location.href; try{ if(navigator.share && /Mobi|Android|iPhone/i.test(navigator.userAgent)){ await navigator.share({title:"Almost Together",text:"Come into the booth with me",url}); return; } await navigator.clipboard.writeText(url); toast("Link copied"); }catch{ $("#invite").classList.remove("hidden"); toast("Copy the link below"); } };
 
 /* ---------- look (filter / design / caption), shared ---------- */
@@ -748,7 +744,7 @@ function buildChips(){
 function applyLook(l,share){
   look = {filter:FILTERS.some(f=>f.id===l.filter)?l.filter:"bloom", style:STYLES.some(s=>s.id===l.style)?l.style:"movie", caption:clean(l.caption,40)};
   buildChips(); document.querySelectorAll(".seat video").forEach(v=>v.style.filter=curFilter().css);
-  if(share) send({t:"look",look});
+  if(share) sendMsg({t:"look",look});
   if(stripDone) drawStrip(false);
 }
 let capT; $("#cap").oninput = e=>{ clearTimeout(capT); capT=setTimeout(()=>applyLook({...look,caption:e.target.value},true),350); };
@@ -763,13 +759,13 @@ function ensureSession(){
 function resetRound(share){
   session=null; stripDone=false; counting=false; rendered=""; drawToken++; stopLive(); live={frames:[],playing:false,ready:false}; mainStrip=null; liveVideo=null; $("#dlLive").disabled=true;
   $("#result").classList.add("hidden"); renderThumbs(); renderControls();
-  if(share) send({t:"round",r:round});
+  if(share) sendMsg({t:"round",r:round});
 }
 $("#shoot").onclick = ()=>{
   if(!ready() || counting) return;
   if(stripDone){ round++; resetRound(true); return; }
   const n = nextN(); if(!n) return;
-  send({t:"snap",r:round,n}); snap(n);
+  sendMsg({t:"snap",r:round,n}); snap(n);
 };
 async function snap(n){
   if(counting) return;
@@ -781,9 +777,9 @@ async function snap(n){
   $("#count").textContent="";
   const img = grab(); const key = burst.length; const kf = grab(240,320,.7); if(kf) burst.push(kf);
   const f=$("#flash"); f.classList.add("on"); requestAnimationFrame(()=>requestAnimationFrame(()=>f.classList.remove("on")));
-  if(img && session){ session[mySide()][n-1]=img; send({t:"shot",r:round,n,img}); }
+  if(img && session){ session[mySide()][n-1]=img; sendMsg({t:"shot",r:round,n,img}); }
   await sleep(600); clearInterval(bt);
-  if(session && burst.length){ session.live[mySide()][n-1]={frames:burst,key}; send({t:"live",r:round,n,frames:burst,key}); }
+  if(session && burst.length){ session.live[mySide()][n-1]={frames:burst,key}; sendMsg({t:"live",r:round,n,frames:burst,key}); }
   $("#frameno").classList.add("hidden");
   counting = false; renderThumbs(); renderControls(); maybeDevelop();
   maybeLive();
@@ -954,7 +950,7 @@ if(navigator.canShare && navigator.canShare({files:[new File([""],"a.png",{type:
   $("#share").onclick = async ()=>{ if(!stripBlob) return; try{ await navigator.share({files:[new File([stripBlob],fname("png"),{type:"image/png"})],title:"Almost Together"}); }catch{} };
 }
 
-window.addEventListener("pagehide",()=>{ try{ conn&&conn.close(); peer&&peer.destroy(); }catch{} });
+window.addEventListener("pagehide",()=>{ try{ room&&room.disconnect(); }catch{} });
 }
 
 </script>
