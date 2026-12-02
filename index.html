@@ -58,6 +58,7 @@ button:disabled{opacity:.45;cursor:default}
 .thumbs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .thumbs div{aspect-ratio:3/2;border-radius:6px;background:var(--paper);border:1px dashed var(--line);overflow:hidden;display:grid;grid-template-columns:1fr 1fr}
 .thumbs img{width:100%;height:100%;object-fit:cover}
+.thumbs span{background:repeating-linear-gradient(45deg,var(--line) 0 6px,transparent 6px 12px)}
 #result img{display:block;width:100%;max-width:330px;margin:0 auto;box-shadow:0 18px 40px -18px rgba(40,20,25,.5)}
 #result.drop img{animation:drop 1.8s cubic-bezier(.2,.7,.2,1)}
 @keyframes drop{from{transform:translateY(-36px);opacity:0;clip-path:inset(0 0 100% 0)}to{clip-path:inset(0 0 0 0)}}
@@ -82,7 +83,8 @@ button:disabled{opacity:.45;cursor:default}
     <div><label for="nm">Your first name</label>
       <input id="nm" type="text" maxlength="20" autocomplete="given-name" placeholder="e.g. Bona"></div>
     <button id="go">Step inside</button>
-    <p class="note">Your camera and microphone turn on when you step inside. Video goes straight between the two of you; nothing is uploaded or stored.</p>
+    <p class="note">Your camera and microphone turn on when you step inside. The video call isn't recorded.</p>
+    <p class="note hidden" id="driveNote">Finished strips and their photos are saved to the booth owner's Google Drive.</p>
   </section>
 
   <!-- room full -->
@@ -112,12 +114,12 @@ button:disabled{opacity:.45;cursor:default}
     </div>
 
     <div id="invite" class="card stack">
-      <p class="note">Send this link to them. When they open it, you'll see each other here. A third person who opens it can't get in.</p>
+      <p class="note">Send this link to them. The booth opens when you're both inside. A third person who opens it can't get in.</p>
       <div class="linkbox" id="link"></div>
     </div>
 
-    <button class="shutter" id="shoot">Take our photos</button>
-    <p class="note" id="shootNote" style="text-align:center">Either of you can press it. Four photos, a 3-2-1 before each.</p>
+    <button class="shutter" id="shoot" disabled>Waiting for them to step in</button>
+    <p class="note" id="shootNote" style="text-align:center"></p>
 
     <div class="thumbs" id="thumbs"></div>
 
@@ -136,7 +138,7 @@ button:disabled{opacity:.45;cursor:default}
         <button id="dlJpg" class="ghost">Download JPG</button>
         <button id="share" class="ghost hidden">Share</button>
       </div>
-      <div class="row center"><button id="again" class="ghost small">Take another strip</button></div>
+      <p class="note center" id="driveSaved" style="text-align:center"></p>
     </section>
   </section>
 </main>
@@ -367,13 +369,24 @@ window.AT_renderStrip = async function(o){
 </script>
 <script>
 {
+/* =====================================================================
+   SETUP — the two things to fill in
+   1. TURN relay (makes video connect on mobile networks that block direct links)
+   2. DRIVE_URL: the Google Apps Script web app that saves strips to the owner's Drive
+   ===================================================================== */
+const TURN = {
+  urls: [],          // e.g. ["turn:relay1.expressturn.com:3478?transport=udp","turn:relay1.expressturn.com:3478?transport=tcp","turns:relay1.expressturn.com:443?transport=tcp"]
+  username: "",
+  credential: ""
+};
+const DRIVE_URL = "";
+const DRIVE_KEY = "RhbAenTTNwWugTRC52Hb9NRT";
+
 /* ---------- settings ---------- */
-const PREFIX = "almost-together-v1-";
-const ICE = {iceServers:[
-  {urls:"stun:stun.l.google.com:19302"},{urls:"stun:stun1.l.google.com:19302"},
-  // Optional: add your own TURN server here for strict mobile networks, e.g.
-  // {urls:"turn:your.turn.server:3478", username:"user", credential:"pass"}
-]};
+const PREFIX = "almost-together-v2-";
+const ICE = {iceServers:[{urls:["stun:stun.l.google.com:19302","stun:stun.cloudflare.com:3478"]}], iceCandidatePoolSize:4};
+if(TURN.urls.length && TURN.username) ICE.iceServers.push({urls:TURN.urls, username:TURN.username, credential:TURN.credential});
+const HAS_RELAY = ICE.iceServers.length>1;
 const FILTERS = [
   {id:"bloom",name:"Soft Bloom",css:"sepia(.12) saturate(.92) brightness(1.06) contrast(.92)"},
   {id:"letter",name:"Old Letter",css:"sepia(.55) contrast(.86) brightness(1.04)"},
@@ -392,81 +405,90 @@ const hm = (d,z)=>{try{return new Intl.DateTimeFormat("en-GB",{hour:"2-digit",mi
 const clean = (s,n)=>String(s==null?"":s).replace(/[\u0000-\u001f]/g,"").slice(0,n);
 const sleep = ms=>new Promise(r=>setTimeout(r,ms));
 const newCode = ()=>Array.from(crypto.getRandomValues(new Uint8Array(6)),b=>"abcdefghjkmnpqrstuvwxyz23456789"[b%31]).join("");
+const loadImg = src=>new Promise((res,rej)=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=rej; i.src=src; });
 
 /* ---------- state ---------- */
 let code = (location.hash.slice(1).match(/^[a-z0-9]{4,16}$/)||[])[0] || "";
 let myName = ls.get("at-name")||"", role = null, peer = null, conn = null, call = null;
-let localStream = null, remoteStream = null, them = null; // them: {name,tz}
+let localStream = null, remoteStream = null, them = null, remoteLive = false, route = "";
 let look = {filter:"bloom", style:"movie", caption:""};
-let session = null; // {sid, host:[], guest:[], at}
-let shooting = false, stripBlob = null, rendered = "", drawToken = 0, lastSeen = 0;
+let round = 1, session = null, counting = false, stripDone = false;
+let pendingSnap = 0, stripBlob = null, rendered = "", drawToken = 0, lastSeen = 0, knockFails = 0, recalls = 0, wakeLock = null;
 
 /* ---------- entry ---------- */
 $("#nm").value = myName;
 if(code) $("#enterTitle").textContent = "You've been invited into a booth";
+if(DRIVE_URL) $("#driveNote").classList.remove("hidden");
 $("#nm").onkeydown = e=>{ if(e.key==="Enter") $("#go").click(); };
 $("#go").onclick = async ()=>{
   const v = $("#nm").value.trim().slice(0,20); if(!v){ $("#nm").focus(); return; }
   myName = v; ls.set("at-name",v);
   $("#go").disabled = true; $("#go").textContent = "Turning on your camera…";
-  try{
-    localStream = await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:960},height:{ideal:1280}},audio:{echoCancellation:true,noiseSuppression:true}});
-  }catch(e){
-    $("#go").disabled=false; $("#go").textContent="Step inside";
-    toast(location.protocol==="https:"||location.hostname==="localhost" ? "Camera blocked. Allow camera and microphone for this site, then try again." : "The camera only works when this page is opened over https.");
-    return;
-  }
+  if(!(await startCamera())){ $("#go").disabled=false; $("#go").textContent="Step inside"; return; }
   if(!code){ code = newCode(); history.replaceState(null,"","#"+code); }
   $("#enter").classList.add("hidden"); $("#room").classList.remove("hidden");
   $("#link").textContent = location.href;
-  buildChips(); renderSeats(); renderThumbs();
+  buildChips(); renderSeats(); renderThumbs(); renderControls(); keepAwake();
   const ok = await window.__pj;
-  if(!ok || !window.Peer){ setStatus("Couldn't load the connection. Check your internet and reload.",false); return; }
+  if(!ok || !window.Peer){ setStatus("Couldn't load the connection. Check your internet and reload."); return; }
   claim();
 };
 $("#newBooth").onclick = ()=>{ location.hash=""; location.reload(); };
+async function startCamera(){
+  if(!window.isSecureContext || !navigator.mediaDevices){ toast("The camera only works when this page is opened from its https link."); return false; }
+  try{
+    localStream = await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:960},height:{ideal:1280}},audio:{echoCancellation:true,noiseSuppression:true}});
+    return true;
+  }catch(e){ toast("Camera blocked. Allow camera and microphone for this site, then try again."); return false; }
+}
+async function keepAwake(){ try{ if("wakeLock" in navigator){ wakeLock = await navigator.wakeLock.request("screen"); } }catch{} }
 
-/* ---------- connection: first in claims the room, second joins, third is turned away ---------- */
+/* ---------- connection: first in holds the room, second joins, third is turned away ---------- */
 function destroyPeer(){ try{ peer && peer.destroy(); }catch{} peer=null; }
 function claim(){
   destroyPeer(); role=null;
-  const p = new Peer(PREFIX+code,{config:ICE}); peer = p;
-  p.on("open",()=>{ if(peer!==p) return; role="host"; setStatus(them?"":"Waiting for them to open your link…",false); renderAll(); });
+  const p = new Peer(PREFIX+code,{config:ICE, debug:0}); peer = p;
+  p.on("open",()=>{ if(peer!==p) return; role="host"; knockFails=0; renderSeats(); renderControls(); });
   p.on("connection",c=>onIncoming(c));
   p.on("call",c=>onIncomingCall(c));
-  p.on("disconnected",()=>{ if(peer===p && !p.destroyed) try{p.reconnect()}catch{} });
+  p.on("disconnected",()=>{ if(peer===p && !p.destroyed) setTimeout(()=>{ try{ if(peer===p && p.disconnected && !p.destroyed) p.reconnect(); }catch{} },1000); });
   p.on("error",e=>{
     if(peer!==p) return;
-    if(e.type==="unavailable-id"){ joinAsGuest(); }
-    else if(e.type==="network"||e.type==="server-error"||e.type==="socket-error"){ setStatus("Connection hiccup. Retrying…",false); setTimeout(()=>{ if(peer===p) claim(); },3000); }
+    if(e.type==="unavailable-id") joinAsGuest();
+    else if(["network","server-error","socket-error","socket-closed"].includes(e.type)){ setStatus("Connection hiccup. Retrying…"); setTimeout(()=>{ if(peer===p) claim(); },2500); }
   });
 }
 function joinAsGuest(){
   destroyPeer(); role=null;
-  const p = new Peer({config:ICE}); peer = p;
+  const p = new Peer({config:ICE, debug:0}); peer = p;
   p.on("open",()=>{
     if(peer!==p) return;
-    setStatus("Knocking on the booth…",false);
+    setStatus(knockFails ? "Still trying to reach them…" : "Knocking on the booth…");
     const c = p.connect(PREFIX+code,{reliable:true});
     let answered=false;
     c.on("open",()=>{ c.send({t:"hello",name:myName,tz}); });
     c.on("data",d=>{
       if(!d||typeof d!=="object") return;
       if(d.t==="full"){ answered=true; showFull(); return; }
-      if(d.t==="welcome" && !answered){ answered=true; role="guest"; conn=c; them={name:clean(d.name,20)||"Them",tz:clean(d.tz,60)};
+      if(d.t==="welcome" && !answered){
+        answered=true; role="guest"; conn=c; knockFails=0;
+        them={name:clean(d.name,20)||"Them",tz:clean(d.tz,60)};
+        if(Number.isInteger(d.r) && d.r>0) round=d.r;
+        resetRound(false);
         if(d.look) applyLook(d.look,false);
-        wireConn(c); placeCall(); renderAll(); return; }
+        wireConn(); placeCall(); renderSeats(); renderControls(); return;
+      }
       if(answered && conn===c) onData(d);
     });
     c.on("close",()=>{ if(conn===c) partnerLeft(); });
-    setTimeout(()=>{ if(!answered && peer===p) claim(); },8000);
+    setTimeout(()=>{ if(!answered && peer===p){ knockFails++; if(knockFails>=2) setStatus(HAS_RELAY ? "Can't reach them yet. Still trying…" : "Can't reach them. Your networks may be blocking a direct connection."); claim(); } },12000);
   });
   p.on("error",e=>{
     if(peer!==p) return;
-    if(e.type==="peer-unavailable"){ setTimeout(()=>{ if(peer===p) claim(); },1200); }
-    else if(e.type==="network"||e.type==="server-error"||e.type==="socket-error"){ setTimeout(()=>{ if(peer===p) claim(); },3000); }
+    if(e.type==="peer-unavailable") setTimeout(()=>{ if(peer===p) claim(); },1000);
+    else if(["network","server-error","socket-error","socket-closed"].includes(e.type)) setTimeout(()=>{ if(peer===p) claim(); },2500);
   });
-  p.on("disconnected",()=>{ if(peer===p && !p.destroyed) try{p.reconnect()}catch{} });
+  p.on("disconnected",()=>{ if(peer===p && !p.destroyed) setTimeout(()=>{ try{ if(peer===p && p.disconnected && !p.destroyed) p.reconnect(); }catch{} },1000); });
 }
 function onIncoming(c){
   if(conn && conn.open){ c.on("open",()=>{ try{c.send({t:"full"})}catch{} setTimeout(()=>{try{c.close()}catch{}},800); }); return; }
@@ -476,77 +498,141 @@ function onIncoming(c){
     if(d.t==="hello" && !greeted){
       if(conn && conn.open && conn!==c){ c.send({t:"full"}); setTimeout(()=>{try{c.close()}catch{}},800); return; }
       greeted=true; conn=c; them={name:clean(d.name,20)||"Them",tz:clean(d.tz,60)};
-      c.send({t:"welcome",name:myName,tz,look}); wireConn(c); renderAll(); toast((them.name)+" stepped in");
+      resetRound(false);
+      c.send({t:"welcome",name:myName,tz,look,r:round}); wireConn(); renderSeats(); renderControls();
+      toast(them.name+" stepped in");
       return;
     }
     if(greeted && conn===c) onData(d);
   });
   c.on("close",()=>{ if(conn===c) partnerLeft(); });
 }
-function wireConn(c){ lastSeen=Date.now(); setStatus("",true); }
-setInterval(()=>{ if(!conn) return; send({t:"ping"}); if(Date.now()-lastSeen>30000){ const c=conn; try{c.close()}catch{} if(conn===c) partnerLeft(); } },5000);
+function wireConn(){ lastSeen=Date.now(); recalls=0; }
+setInterval(()=>{ if(!conn) return; send({t:"ping"}); if(Date.now()-lastSeen>25000){ const c=conn; try{c.close()}catch{} if(conn===c) partnerLeft(); } },5000);
 function onIncomingCall(c){
   if(!conn || c.peer!==conn.peer){ try{c.close()}catch{} return; }
+  try{ call && call!==c && call.close(); }catch{}
   call = c; c.answer(localStream); wireCall(c);
 }
-function placeCall(){ if(!peer||!conn) return; call = peer.call(conn.peer, localStream); wireCall(call); }
+function placeCall(){
+  if(!peer||!conn) return;
+  try{ call && call.close(); }catch{}
+  remoteLive=false; renderControls();
+  call = peer.call(conn.peer, localStream); wireCall(call);
+  setTimeout(()=>{ if(conn && !remoteLive && role==="guest") recall(); },15000);
+}
+function recall(){
+  if(!conn) return;
+  recalls++;
+  if(recalls>=2 && !HAS_RELAY) setStatus("Video can't get through. Your networks may need the relay set up.");
+  if(role==="guest") placeCall(); else send({t:"recall"});
+}
 function wireCall(c){
   c.on("stream",s=>{ if(call!==c) return; remoteStream=s; renderSeats(); });
-  c.on("close",()=>{ if(call===c){ remoteStream=null; renderSeats(); } });
+  c.on("close",()=>{ if(call===c){ remoteStream=null; remoteLive=false; renderSeats(); renderControls(); } });
   c.on("error",()=>{});
+  const watch=()=>{ const pc=c.peerConnection; if(!pc){ setTimeout(watch,300); return; }
+    pc.addEventListener("iceconnectionstatechange",()=>{
+      if(call!==c) return;
+      const s=pc.iceConnectionState;
+      if(s==="failed") recall();
+      else if(s==="disconnected"){ setStatus("Connection wobbling…"); setTimeout(()=>{ if(call===c && pc.iceConnectionState==="disconnected") recall(); },5000); }
+      else if(s==="connected"||s==="completed"){ recalls=0; readRoute(pc); }
+    }); };
+  watch();
+}
+async function readRoute(pc){
+  try{
+    const st = await pc.getStats(); let pair=null, cands={};
+    st.forEach(r=>{ if(r.type==="transport" && r.selectedCandidatePairId) pair=st.get(r.selectedCandidatePairId); if(r.type==="local-candidate") cands[r.id]=r; });
+    if(!pair) st.forEach(r=>{ if(r.type==="candidate-pair" && r.nominated && r.state==="succeeded") pair=r; });
+    const lc = pair && cands[pair.localCandidateId];
+    route = lc ? (lc.candidateType==="relay" ? "via relay" : "direct") : "";
+  }catch{ route=""; }
+  renderControls();
 }
 function partnerLeft(){
   const was = them && them.name;
-  conn=null; them=null; remoteStream=null; try{call&&call.close()}catch{} call=null;
-  renderAll(); if(was) toast(was+" stepped out");
-  if(shooting) shooting=false;
-  if(role==="guest"){ setStatus("They stepped out. Holding the booth for them…",false); setTimeout(claim,1500); }
-  else setStatus("Waiting for them to come back…",false);
+  conn=null; them=null; remoteStream=null; remoteLive=false; route="";
+  try{call&&call.close()}catch{} call=null;
+  if(!stripDone) resetRound(false);
+  renderSeats(); renderControls(); if(was) toast(was+" stepped out");
+  if(role==="guest"){ setStatus("They stepped out. Holding the booth for them…"); setTimeout(claim,1500); }
 }
 function showFull(){ destroyPeer(); localStream && localStream.getTracks().forEach(t=>t.stop()); $("#room").classList.add("hidden"); $("#full").classList.remove("hidden"); }
 function send(o){ try{ conn && conn.open && conn.send(o); }catch{} }
 
+/* camera and screen recovery when switching apps on a phone */
+document.addEventListener("visibilitychange", async ()=>{
+  if(document.visibilityState!=="visible" || !localStream) return;
+  keepAwake();
+  const vt = localStream.getVideoTracks()[0];
+  if(!vt || vt.readyState==="ended"){
+    const old = localStream; if(!(await startCamera())) return;
+    old.getTracks().forEach(t=>t.stop());
+    try{ const pc=call&&call.peerConnection; if(pc) for(const s of pc.getSenders()){ const nt=localStream.getTracks().find(t=>s.track && t.kind===s.track.kind); if(nt) await s.replaceTrack(nt); } }catch{}
+    renderSeats();
+  }
+  if(peer && peer.disconnected && !peer.destroyed){ try{ peer.reconnect(); }catch{} }
+  if(conn && call && call.peerConnection && ["failed","disconnected"].includes(call.peerConnection.iceConnectionState)) recall();
+});
+
 /* ---------- messages ---------- */
 function onData(d){
-  lastSeen = Date.now(); if(d.t==="ping") return;
-  if(d.t==="shoot" && typeof d.sid==="string"){ if(shooting && session) session.alt=d.sid; else startShoot(d.sid,false); }
-  else if(d.t==="shot" && session && (d.sid===session.sid||d.sid===session.alt) && typeof d.img==="string" && d.img.startsWith("data:image/jpeg")){
-    const side = role==="host"?"guest":"host", n=d.n|0; if(n>=1&&n<=4){ session[side][n-1]=d.img; renderThumbs(); maybeDevelop(); } }
-  else if(d.t==="look" && d.look){ applyLook(d.look,false); }
+  lastSeen = Date.now();
+  if(d.t==="ping") return;
+  if(d.t==="snap"){ if(d.r!==round) return; if(!counting && d.n===nextN()) snap(d.n); else if(counting && d.n>nextN()) pendingSnap=d.n; }
+  else if(d.t==="shot" && Number.isInteger(d.n) && d.n>=1 && d.n<=4 && d.r===round && typeof d.img==="string" && d.img.startsWith("data:image/jpeg")){
+    ensureSession(); session[otherSide()][d.n-1]=d.img; renderThumbs(); renderControls(); maybeDevelop(); }
+  else if(d.t==="round" && Number.isInteger(d.r) && d.r>round){ round=d.r; resetRound(false); }
+  else if(d.t==="look" && d.look) applyLook(d.look,false);
+  else if(d.t==="recall" && role==="guest") placeCall();
 }
 
-/* ---------- status + seats ---------- */
-function setStatus(msg,on){
-  const s = msg || (them ? them.name+" is here"+(them.tz?" · "+city(them.tz)+" "+hm(new Date(),them.tz):"") : "Waiting for them…");
-  $("#status").textContent = s; $("#dot").classList.toggle("on", !!(on||them));
+/* ---------- status, seats, controls ---------- */
+let statusMsg = "";
+function setStatus(m){ statusMsg = m||""; renderControls(); }
+function ready(){ return !!(them && conn && conn.open && remoteLive); }
+const mySide = ()=>role==="guest"?"guest":"host";
+const otherSide = ()=>role==="guest"?"host":"guest";
+function nextN(){ if(!session) return 1; const a=session[mySide()]; for(let i=0;i<4;i++) if(!a[i]) return i+1; return 0; }
+function renderControls(){
+  const s = $("#status"), sh=$("#shoot"), nt=$("#shootNote");
+  let msg = statusMsg;
+  if(them && remoteLive){ msg = them.name+" is here"+(them.tz&&city(them.tz)!==city(tz)?" · "+city(them.tz)+" "+hm(new Date(),them.tz):"")+(route?" · "+route:""); statusMsg=""; }
+  else if(them && !msg) msg = "Connecting video with "+them.name+"…";
+  else if(!them && !msg) msg = role ? "Waiting for them to open your link…" : "Opening the booth…";
+  s.textContent = msg; $("#dot").classList.toggle("on", !!(them&&remoteLive));
+  $("#invite").classList.toggle("hidden", !!them);
+  const n = nextN();
+  if(!them){ sh.textContent = "Waiting for them to step in"; sh.disabled = true; nt.textContent = "The booth opens when you're both inside."; }
+  else if(!remoteLive){ sh.textContent = "Connecting video…"; sh.disabled = true; nt.textContent = "Almost there."; }
+  else if(counting){ sh.textContent = "Smile…"; sh.disabled = true; nt.textContent = ""; }
+  else if(stripDone){ sh.textContent = "Start a new strip"; sh.disabled = false; nt.textContent = "Your strip is below."; }
+  else if(n){ sh.textContent = "Take photo "+n+" of 4"; sh.disabled = false; nt.textContent = "Either of you can press. Each photo waits for a press."; }
+  else { sh.textContent = "Waiting for their photo…"; sh.disabled = true; nt.textContent = ""; }
 }
-setInterval(()=>{ if(them) setStatus("",true); },30000);
+setInterval(()=>{ if(them && remoteLive) renderControls(); },30000);
 function seatVideo(el,stream,mine,label){
   el.textContent=""; delete el.dataset.me;
-  if(stream){ const v=document.createElement("video"); v.autoplay=true; v.playsInline=true; v.muted=!!mine; if(mine) v.className="me"; v.srcObject=stream; v.style.filter=curFilter().css; el.append(v);
-    v.play().catch(()=>{ if(!mine){ v.muted=true; v.play().catch(()=>{}); toast("Tap anywhere to hear them"); const on=()=>{ v.muted=false; v.play().catch(()=>{}); }; window.addEventListener("pointerdown",on,{once:true}); } });
-    if(mine) el.dataset.me="1"; }
-  else { const e=document.createElement("div"); e.className="empty"; e.textContent=label; el.append(e); }
+  if(stream){
+    const v=document.createElement("video"); v.autoplay=true; v.playsInline=true; v.muted=!!mine; if(mine) v.className="me"; v.srcObject=stream; v.style.filter=curFilter().css; el.append(v);
+    if(!mine){ v.addEventListener("playing",()=>{ if(!remoteLive){ remoteLive=true; renderControls(); } }); }
+    v.play().catch(()=>{ if(!mine){ v.muted=true; v.play().catch(()=>{}); toast("Tap anywhere to hear them"); window.addEventListener("pointerdown",()=>{ v.muted=false; v.play().catch(()=>{}); },{once:true}); } });
+    if(mine) el.dataset.me="1";
+  } else { const e=document.createElement("div"); e.className="empty"; e.textContent=label; el.append(e); }
   const t=document.createElement("span"); t.className="tag"; t.textContent = mine ? myName+" (you)" : (them?them.name:"waiting"); el.append(t);
 }
 function renderSeats(){
-  // the host sits on the left, the guest on the right, on both screens and on the strip
   const meLeft = role!=="guest";
   seatVideo(meLeft?$("#seatL"):$("#seatR"), localStream, true, "");
-  seatVideo(meLeft?$("#seatR"):$("#seatL"), remoteStream, false, them ? "Connecting video…" : "Waiting for someone you love to open the link");
-}
-function renderAll(){
-  renderSeats(); setStatus("",!!them);
-  $("#invite").classList.toggle("hidden", !!them);
-  $("#shoot").disabled = shooting;
-  $("#shootNote").textContent = them ? "Either of you can press it. Four photos, a 3-2-1 before each." : "You can take photos alone too, but it's better with them here.";
+  seatVideo(meLeft?$("#seatR"):$("#seatL"), remoteStream, false, them ? "Connecting video…" : "Waiting for them to open the link");
 }
 $("#mic").onclick = ()=>{ if(!localStream) return; const tr=localStream.getAudioTracks(); const muted = tr.length && tr[0].enabled; tr.forEach(t=>t.enabled=!muted); $("#mic").textContent = muted?"Unmute mic":"Mute mic"; $("#mic").setAttribute("aria-pressed",String(!!muted)); };
 $("#copy").onclick = async ()=>{ const url=location.href; try{ if(navigator.share && /Mobi|Android|iPhone/i.test(navigator.userAgent)){ await navigator.share({title:"Almost Together",text:"Come into the booth with me",url}); return; } await navigator.clipboard.writeText(url); toast("Link copied"); }catch{ $("#invite").classList.remove("hidden"); toast("Copy the link below"); } };
 
-/* ---------- look (filter / strip style / caption), shared ---------- */
+/* ---------- look (filter / design / caption), shared ---------- */
 const curFilter = ()=>FILTERS.find(f=>f.id===look.filter)||FILTERS[0];
-const curStyle = ()=>STYLES.find(s=>s.id===look.style)||STYLES[0];
 function buildChips(){
   const mk=(box,list,key)=>{ box.textContent=""; list.forEach(o=>{ const b=document.createElement("button"); b.textContent=o.name; b.setAttribute("aria-pressed",String(look[key]===o.id)); b.onclick=()=>applyLook({...look,[key]:o.id},true); box.append(b); }); };
   mk($("#filters"),FILTERS,"filter"); mk($("#styles"),STYLES,"style");
@@ -556,66 +642,67 @@ function applyLook(l,share){
   look = {filter:FILTERS.some(f=>f.id===l.filter)?l.filter:"bloom", style:STYLES.some(s=>s.id===l.style)?l.style:"movie", caption:clean(l.caption,40)};
   buildChips(); document.querySelectorAll(".seat video").forEach(v=>v.style.filter=curFilter().css);
   if(share) send({t:"look",look});
-  if(session && complete()) drawStrip();
+  if(stripDone) drawStrip(false);
 }
 let capT; $("#cap").oninput = e=>{ clearTimeout(capT); capT=setTimeout(()=>applyLook({...look,caption:e.target.value},true),350); };
 
-/* ---------- shooting ---------- */
-$("#shoot").onclick = ()=>{ if(shooting) return; const sid=Date.now().toString(36)+Math.random().toString(36).slice(2,6); send({t:"shoot",sid}); startShoot(sid,true); };
-$("#again").onclick = ()=>{ $("#result").classList.add("hidden"); $("#shoot").scrollIntoView({behavior:"smooth",block:"center"}); };
-async function startShoot(sid,mine){
-  if(shooting) return;
-  shooting = true; session = {sid, host:[], guest:[], at:Date.now(), duo:!!them, names:{host:"",guest:""}, tz:{host:"",guest:""}};
-  const meSide = role==="guest"?"guest":"host", otherSide = meSide==="host"?"guest":"host";
-  session.names[meSide]=myName; session.tz[meSide]=tz; if(them){ session.names[otherSide]=them.name; session.tz[otherSide]=them.tz; }
-  $("#result").classList.add("hidden"); renderAll(); renderThumbs();
+/* ---------- shooting: one press per photo ---------- */
+function ensureSession(){
+  if(session) return;
+  session = {sid:code+"-"+round, host:[], guest:[], at:Date.now(), duo:true, names:{host:"",guest:""}, tz:{host:"",guest:""}, saved:false};
+  session.names[mySide()]=myName; session.tz[mySide()]=tz;
+  if(them){ session.names[otherSide()]=them.name; session.tz[otherSide()]=them.tz; }
+}
+function resetRound(share){
+  session=null; stripDone=false; counting=false; rendered="";
+  $("#result").classList.add("hidden"); renderThumbs(); renderControls();
+  if(share) send({t:"round",r:round});
+}
+$("#shoot").onclick = ()=>{
+  if(!ready() || counting) return;
+  if(stripDone){ round++; resetRound(true); return; }
+  const n = nextN(); if(!n) return;
+  send({t:"snap",r:round,n}); snap(n);
+};
+async function snap(n){
+  if(counting) return;
+  counting = true; ensureSession(); renderControls();
   $("#window").scrollIntoView({behavior:"smooth",block:"center"});
-  if(!mine && them) toast(them.name+" pressed the shutter");
-  for(let n=1;n<=4;n++){
-    if(!session || session.sid!==sid) break;
-    $("#frameno").textContent = n+" of 4"; $("#frameno").classList.remove("hidden");
-    for(const k of [3,2,1]){ $("#count").textContent=k; await sleep(800); }
-    $("#count").textContent="";
-    const img = grab();
-    const f=$("#flash"); f.classList.add("on"); requestAnimationFrame(()=>requestAnimationFrame(()=>f.classList.remove("on")));
-    if(img){ session[meSide][n-1]=img; send({t:"shot",sid,n,img}); }
-    renderThumbs();
-    await sleep(900);
-  }
+  $("#frameno").textContent = n+" of 4"; $("#frameno").classList.remove("hidden");
+  for(const k of [3,2,1]){ $("#count").textContent=k; await sleep(850); }
+  $("#count").textContent="";
+  const img = grab();
+  const f=$("#flash"); f.classList.add("on"); requestAnimationFrame(()=>requestAnimationFrame(()=>f.classList.remove("on")));
+  if(img && session){ session[mySide()][n-1]=img; send({t:"shot",r:round,n,img}); }
+  await sleep(500);
   $("#frameno").classList.add("hidden");
-  shooting = false; renderAll();
-  maybeDevelop(true);
+  counting = false; renderThumbs(); renderControls(); maybeDevelop();
+  if(pendingSnap && pendingSnap===nextN()){ const p=pendingSnap; pendingSnap=0; snap(p); } else pendingSnap=0;
 }
 function grab(){
   const v = document.querySelector(".seat[data-me] video"); if(!v || !v.videoWidth) return null;
   const W=v.videoWidth, H=v.videoHeight; let cw=W, ch=W*4/3; if(ch>H){ ch=H; cw=H*3/4; }
   const c=document.createElement("canvas"); c.width=600; c.height=800; const x=c.getContext("2d");
-  x.translate(600,0); x.scale(-1,1); // keep the mirror you saw in the booth
+  x.translate(600,0); x.scale(-1,1);
   x.drawImage(v,(W-cw)/2,(H-ch)/2,cw,ch,0,0,600,800);
   return c.toDataURL("image/jpeg",0.86);
 }
-function complete(){ if(!session) return false; const a=session.host.filter(Boolean).length, b=session.guest.filter(Boolean).length; return session.duo ? (a===4&&b===4) : (a===4||b===4); }
-let waitT;
-function maybeDevelop(mineDone){
-  if(!session || shooting) return;
-  if(complete()){ clearTimeout(waitT); drawStrip(true); return; }
-  if(mineDone){ toast("Waiting for their photos…"); clearTimeout(waitT); waitT=setTimeout(()=>{ if(session && !complete()){ session.duo=false; drawStrip(true); } },15000); }
-}
+function complete(){ return !!session && session.host.filter(Boolean).length===4 && session.guest.filter(Boolean).length===4; }
+function maybeDevelop(){ if(!counting && complete() && !stripDone){ stripDone=true; renderControls(); drawStrip(true); } }
 function renderThumbs(){
   const box=$("#thumbs"); box.textContent="";
   for(let i=0;i<4;i++){ const d=document.createElement("div");
-    ["host","guest"].forEach(side=>{ const src=session&&session[side][i]; if(src){ const im=new Image(); im.src=src; im.alt=""; d.append(im);} });
+    ["host","guest"].forEach(side=>{ const src=session&&session[side][i]; if(src){ const im=new Image(); im.src=src; im.alt=""; d.append(im);} else if(session && (session.host[i]||session.guest[i])){ const e=document.createElement("span"); d.append(e);} });
     box.append(d); }
 }
 
 /* ---------- the strip ---------- */
-const loadImg = src=>new Promise((res,rej)=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=rej; i.src=src; });
 async function drawStrip(animate){
   if(!session) return;
-  const key = session.sid+JSON.stringify(look)+session.host.filter(Boolean).length+session.guest.filter(Boolean).length+session.duo;
+  const key = session.sid+JSON.stringify(look);
   if(key===rendered && !animate) return; rendered=key; const token=++drawToken;
   let c;
-  try{ c = await window.AT_renderStrip({template:look.style, filter:look.filter, caption:look.caption, names:session.names, tz:session.tz, at:session.at, sid:session.sid, photos:{host:session.host,guest:session.guest}, duo:session.duo}); }
+  try{ c = await window.AT_renderStrip({template:look.style, filter:look.filter, caption:look.caption, names:session.names, tz:session.tz, at:session.at, sid:session.sid, photos:{host:session.host,guest:session.guest}, duo:true}); }
   catch(e){ toast("Couldn't make the strip. Try another design."); return; }
   if(token!==drawToken) return;
   c.toBlob(b=>{
@@ -623,7 +710,26 @@ async function drawStrip(animate){
     stripBlob=b; const img=$("#stripImg"), old=img.src; img.src=URL.createObjectURL(b); if(old.startsWith("blob:")) URL.revokeObjectURL(old);
     const r=$("#result"); r.classList.remove("hidden");
     if(animate){ r.classList.remove("drop"); void r.offsetWidth; r.classList.add("drop"); r.scrollIntoView({behavior:"smooth",block:"start"}); }
+    saveToDrive(c, !session.saved);
   },"image/png");
+}
+
+/* ---------- saving to the booth owner's Google Drive (the host's page sends it, once) ---------- */
+let driveT;
+function saveToDrive(canvas, withPhotos){
+  if(!DRIVE_URL || role!=="host" || !session) return;
+  clearTimeout(driveT);
+  driveT = setTimeout(async ()=>{
+    const s = session; if(!s) return;
+    const d = new Date(s.at), pad=n=>String(n).padStart(2,"0");
+    const folder = d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+" "+pad(d.getHours())+"."+pad(d.getMinutes())+" · "+s.names.host+" & "+s.names.guest;
+    const files = [{name:"strip.jpg", type:"image/jpeg", data:canvas.toDataURL("image/jpeg",0.9)}];
+    if(withPhotos){ for(let i=0;i<4;i++){ files.push({name:"photo "+(i+1)+" - "+s.names.host+".jpg",type:"image/jpeg",data:s.host[i]}); files.push({name:"photo "+(i+1)+" - "+s.names.guest+".jpg",type:"image/jpeg",data:s.guest[i]}); } }
+    try{
+      await fetch(DRIVE_URL,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({key:DRIVE_KEY,folder,files})});
+      s.saved = true; $("#driveSaved").textContent = "Saved to the booth's Google Drive.";
+    }catch{ $("#driveSaved").textContent = "Couldn't save to Drive just now. Download it to keep it."; }
+  }, withPhotos ? 400 : 2500);
 }
 
 /* ---------- export ---------- */
@@ -635,8 +741,10 @@ if(navigator.canShare && navigator.canShare({files:[new File([""],"a.png",{type:
   $("#share").classList.remove("hidden");
   $("#share").onclick = async ()=>{ if(!stripBlob) return; try{ await navigator.share({files:[new File([stripBlob],fname("png"),{type:"image/png"})],title:"Almost Together"}); }catch{} };
 }
-window.addEventListener("beforeunload",()=>{ try{ conn&&conn.close(); peer&&peer.destroy(); }catch{} });
+
+window.addEventListener("pagehide",()=>{ try{ conn&&conn.close(); peer&&peer.destroy(); }catch{} });
 }
+
 </script>
 </body>
 </html>
