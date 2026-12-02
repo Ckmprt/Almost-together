@@ -94,11 +94,13 @@ body.landing main{max-width:720px}
 .lp-form input::placeholder{color:#6b5560}
 .lp-form input:focus-visible{outline:none;border-bottom-color:#e7a3ad}
 .lp-form #go{margin-top:8px;min-height:56px;font-size:18px;background:#e7a3ad;border-color:#e7a3ad;color:#1f1419;border-radius:14px}
-.lp-own{background:transparent;border:1px solid #4a3942;color:#e8dcd4;border-radius:14px}
+.lp-own{min-height:48px;font-size:16px;background:transparent;border:1px solid #4a3942;color:#e8dcd4;border-radius:14px}
 .lp-note{margin:0;font-size:13px;color:#8d7b74}
 .tools{justify-content:center}
 .tools button{min-height:40px;font-size:14px}
 @media (prefers-reduced-motion:reduce){.lp-a,.lp-b{animation:none}}
+.window.solo{grid-template-columns:1fr}.window.solo #seatR{display:none}.window.solo .seat{aspect-ratio:4/5}
+.solo-only{display:none}body.solo .solo-only{display:block}body.solo .duo-only{display:none!important}
 </style>
 </head>
 <body>
@@ -119,6 +121,7 @@ body.landing main{max-width:720px}
       <label for="nm">Your first name</label>
       <input id="nm" type="text" maxlength="20" autocomplete="given-name" placeholder="Bona">
       <button id="go">Step inside</button>
+      <button id="soloGo" class="lp-own">Solo selfie strip</button>
       <button id="ownBooth" class="lp-own hidden">Start my own booth instead</button>
       <p class="lp-note">Your camera turns on when you step inside. The call isn't recorded.</p>
       <p class="lp-note hidden" id="inapp">Opened inside WhatsApp or another app? Tap ⋮ and choose "Open in Chrome" (or Safari) so your camera stays on.</p>
@@ -147,8 +150,8 @@ body.landing main{max-width:720px}
       <div class="bar">
         <span><span class="dot" id="dot"></span><span id="status">Connecting…</span></span>
         <span class="row">
-          <button class="small" id="mic" aria-pressed="false">Mute mic</button>
-          <button class="small" id="copy">Copy invite link</button>
+          <button class="small duo-only" id="mic" aria-pressed="false">Mute mic</button>
+          <button class="small duo-only" id="copy">Copy invite link</button>
         </span>
       </div>
     </div>
@@ -166,11 +169,11 @@ body.landing main{max-width:720px}
     <button class="shutter" id="shoot" disabled>Waiting for them to step in</button>
     <p class="note" id="shootNote" style="text-align:center"></p>
 
-    <div class="row tools">
+    <div class="row tools duo-only">
       <button class="ghost" id="reconnect">Reconnect</button>
       <button class="ghost" id="changeBooth">Change booth</button>
     </div>
-    <p class="note" style="text-align:center">Stuck? <b>Reconnect</b> tries again. <b>Change booth</b> opens a fresh room with a new link, and brings them along if they're inside.</p>
+    <p class="note duo-only" style="text-align:center">Stuck? <b>Reconnect</b> tries again. <b>Change booth</b> opens a fresh room with a new link, and brings them along if they're inside.</p>
 
     <div class="thumbs" id="thumbs"></div>
 
@@ -527,7 +530,7 @@ let localStream = null, remoteStream = null, them = null, remoteLive = false;
 let look = {filter:"bloom", style:"movie", caption:""};
 let round = 1, session = null, counting = false, stripDone = false;
 const CID = (()=>{ let v=ls.get("at-cid"); if(!v || !/^[a-z0-9]{6,40}$/.test(v)){ v=newCode()+newCode(); ls.set("at-cid",v); } return v; })();
-let restarting = false, live = {frames:[], playing:false, ready:false}, pendingSnap = 0, stripBlob = null, rendered = "", drawToken = 0, wakeLock = null;
+let solo = false, restarting = false, live = {frames:[], playing:false, ready:false}, pendingSnap = 0, stripBlob = null, rendered = "", drawToken = 0, wakeLock = null;
 
 /* ---------- entry ---------- */
 $("#nm").value = myName;
@@ -547,6 +550,17 @@ $("#go").onclick = async ()=>{
   const ok = await window.__lk;
   if(!ok || !LK()){ setStatus("Couldn't load the connection. Check your internet and reload."); return; }
   connect();
+};
+$("#soloGo").onclick = async ()=>{
+  myName = $("#nm").value.trim().slice(0,20) || myName || "Me"; ls.set("at-name",myName);
+  const b=$("#soloGo"); b.disabled=true; b.textContent="Turning on your camera…";
+  if(!(await startCamera())){ b.disabled=false; b.textContent="Solo selfie strip"; return; }
+  solo = true; role = "host"; document.body.classList.add("solo");
+  code = "solo"+newCode().slice(0,4); history.replaceState(null,"",location.pathname);
+  $("#window").classList.add("solo");
+  $("#landing").classList.add("hidden"); $("#topbar").classList.remove("hidden"); $("#room").classList.remove("hidden");
+  $("#invite").classList.add("hidden");
+  buildChips(); renderSeats(); renderThumbs(); renderControls(); keepAwake();
 };
 $("#newBooth").onclick = ()=>{ location.hash=""; location.reload(); };
 $("#retryFull").onclick = ()=>location.reload();
@@ -763,7 +777,7 @@ function onData(d){
 /* ---------- status, seats, controls ---------- */
 let statusMsg = "";
 function setStatus(m){ statusMsg = m||""; renderControls(); }
-function ready(){ return !!(them && room && remoteLive); }
+function ready(){ return solo ? !!localStream : !!(them && room && remoteLive); }
 const mySide = ()=>role==="guest"?"guest":"host";
 const otherSide = ()=>role==="guest"?"host":"guest";
 function nextN(){ if(!session) return 1; const a=session[mySide()]; for(let i=0;i<4;i++) if(!a[i]) return i+1; return 0; }
@@ -773,10 +787,16 @@ function renderControls(){
   if(them && remoteLive && !/Reconnect/.test(msg)){ msg = them.name+" is here"+(them.tz&&city(them.tz)!==city(tz)?" · "+city(them.tz)+" "+hm(new Date(),them.tz):"")+(weak?" · weak signal":""); statusMsg=""; }
   else if(them && !msg) msg = "Connecting video with "+them.name+"…";
   else if(!them && !msg) msg = room ? "Waiting for them to open your link…" : "Opening the booth…";
-  s.textContent = msg; $("#dot").classList.toggle("on", !!(them&&remoteLive));
-  $("#invite").classList.toggle("hidden", !!them);
+  if(solo) msg = statusMsg || "Solo booth · just you";
+  s.textContent = msg; $("#dot").classList.toggle("on", !!(them&&remoteLive) || solo);
+  $("#invite").classList.toggle("hidden", !!them || solo);
   const n = nextN();
-  if(!them){ sh.textContent = "Waiting for them to step in"; sh.disabled = true; nt.textContent = "The booth opens when you're both inside."; }
+  if(solo){
+    if(counting){ sh.textContent = "Smile…"; sh.disabled = true; nt.textContent = ""; }
+    else if(stripDone){ sh.textContent = "Start a new strip"; sh.disabled = false; nt.textContent = "Your strip is below."; }
+    else { sh.textContent = "Take photo "+(n||4)+" of 4"; sh.disabled = !n; nt.textContent = "Each photo waits for your press."; }
+  }
+  else if(!them){ sh.textContent = "Waiting for them to step in"; sh.disabled = true; nt.textContent = "The booth opens when you're both inside."; }
   else if(!remoteLive){ sh.textContent = "Connecting video…"; sh.disabled = true; nt.textContent = "Almost there."; }
   else if(counting){ sh.textContent = "Smile…"; sh.disabled = true; nt.textContent = ""; }
   else if(stripDone){ sh.textContent = "Start a new strip"; sh.disabled = false; nt.textContent = "Your strip is below."; }
@@ -823,7 +843,7 @@ let capT; $("#cap").oninput = e=>{ clearTimeout(capT); capT=setTimeout(()=>apply
 /* ---------- shooting: one press per photo ---------- */
 function ensureSession(){
   if(session) return;
-  session = {sid:code+"-"+round, host:[], guest:[], live:{host:[],guest:[]}, at:Date.now(), duo:true, names:{host:"",guest:""}, tz:{host:"",guest:""}, saved:false};
+  session = {sid:code+"-"+round, host:[], guest:[], live:{host:[],guest:[]}, at:Date.now(), duo:!solo, names:{host:"",guest:""}, tz:{host:"",guest:""}, saved:false};
   session.names[mySide()]=myName; session.tz[mySide()]=tz;
   if(them){ session.names[otherSide()]=them.name; session.tz[otherSide()]=them.tz; }
 }
@@ -865,7 +885,7 @@ function grab(w,h,q){
   x.drawImage(v,(W-cw)/2,(H-ch)/2,cw,ch,0,0,w,h);
   return c.toDataURL("image/jpeg",q||0.86);
 }
-function complete(){ return !!session && session.host.filter(Boolean).length===4 && session.guest.filter(Boolean).length===4; }
+function complete(){ return !!session && session.host.filter(Boolean).length===4 && (solo || session.guest.filter(Boolean).length===4); }
 function maybeDevelop(){ if(!counting && complete() && !stripDone){ stripDone=true; renderControls(); drawStrip(true); } }
 function renderThumbs(){
   const box=$("#thumbs"); box.textContent="";
@@ -876,7 +896,7 @@ function renderThumbs(){
 
 /* ---------- the strip, as a 3D object with live photos ---------- */
 let mainStrip = null, liveT = null, liveIdx = 0, liveDir = 1, liveVideo = null, liveDriveT = null;
-const stripOpts = ()=>({template:look.style, filter:look.filter, caption:look.caption, names:session.names, tz:session.tz, at:session.at, sid:session.sid, photos:{host:session.host,guest:session.guest}, duo:true});
+const stripOpts = ()=>({template:look.style, filter:look.filter, caption:look.caption, names:session.names, tz:session.tz, at:session.at, sid:session.sid, photos:{host:session.host,guest:session.guest}, duo:!solo});
 async function drawStrip(animate){
   if(!session) return;
   const key = session.sid+JSON.stringify(look);
@@ -899,7 +919,7 @@ async function drawStrip(animate){
   saveToDrive(c, !session.saved);
   buildLive(token);
 }
-function liveComplete(){ if(!session||!session.live) return false; for(const s of ["host","guest"]) for(let i=0;i<4;i++){ const l=session.live[s][i]; if(!l||!l.frames||!l.frames.length) return false; } return true; }
+function liveComplete(){ if(!session||!session.live) return false; for(const s of (solo?["host"]:["host","guest"])) for(let i=0;i<4;i++){ const l=session.live[s][i]; if(!l||!l.frames||!l.frames.length) return false; } return true; }
 function maybeLive(){ if(stripDone && mainStrip && liveComplete() && !live.ready && !live.building) buildLive(drawToken); }
 async function buildLive(token){
   const btn=$("#liveBtn");
@@ -910,7 +930,7 @@ async function buildLive(token){
   for(let i=0;i<N;i++){
     if(token!==drawToken){ return; }
     const t=i/(N-1);
-    const pick=side=>[0,1,2,3].map(j=>{ const l=session.live[side][j]; return l.frames[Math.round(t*(l.frames.length-1))]; });
+    const pick=side=>[0,1,2,3].map(j=>{ const l=session.live[side][j]; return l ? l.frames[Math.round(t*(l.frames.length-1))] : null; });
     let c; try{ c = await window.AT_renderStrip({...base, photos:{host:pick("host"),guest:pick("guest")}}); }catch{ live.building=false; btn.textContent="Live unavailable"; return; }
     const s=document.createElement("canvas"); s.width=Math.round(c.width*scale); s.height=Math.round(c.height*scale); s.getContext("2d").drawImage(c,0,0,s.width,s.height);
     live.frames.push(s); await sleep(0);
@@ -989,7 +1009,7 @@ $("#dlLive").onclick = async ()=>{
 
 /* ---------- saving to the booth owner's Google Drive (the host's page sends it, once) ---------- */
 let driveT;
-function folderName(s){ const d=new Date(s.at), pad=n=>String(n).padStart(2,"0"); return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+" "+pad(d.getHours())+"."+pad(d.getMinutes())+" \u00b7 "+s.names.host+" & "+s.names.guest; }
+function folderName(s){ const d=new Date(s.at), pad=n=>String(n).padStart(2,"0"); return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+" "+pad(d.getHours())+"."+pad(d.getMinutes())+" \u00b7 "+(s.duo ? s.names.host+" & "+s.names.guest : s.names.host+" (solo)"); }
 async function saveLiveToDrive(){
   if(!DRIVE_URL || role!=="host" || !session || document.visibilityState!=="visible") return;
   const s=session, v=await exportLiveVideo(); if(!v || s!==session) return;
@@ -1003,7 +1023,7 @@ function saveToDrive(canvas, withPhotos){
     const s = session; if(!s) return;
     const folder = folderName(s);
     const files = [{name:"strip.jpg", type:"image/jpeg", data:canvas.toDataURL("image/jpeg",0.9)}];
-    if(withPhotos){ for(let i=0;i<4;i++){ files.push({name:"photo "+(i+1)+" - "+s.names.host+".jpg",type:"image/jpeg",data:s.host[i]}); files.push({name:"photo "+(i+1)+" - "+s.names.guest+".jpg",type:"image/jpeg",data:s.guest[i]}); } }
+    if(withPhotos){ for(let i=0;i<4;i++){ files.push({name:"photo "+(i+1)+" - "+s.names.host+".jpg",type:"image/jpeg",data:s.host[i]}); if(s.duo) files.push({name:"photo "+(i+1)+" - "+s.names.guest+".jpg",type:"image/jpeg",data:s.guest[i]}); } }
     try{
       await fetch(DRIVE_URL,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({key:DRIVE_KEY,folder,files})});
       s.saved = true; $("#driveSaved").textContent = "Saved to the booth's Google Drive.";
