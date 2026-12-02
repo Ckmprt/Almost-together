@@ -59,15 +59,23 @@ button:disabled{opacity:.45;cursor:default}
 .thumbs div{aspect-ratio:3/2;border-radius:6px;background:var(--paper);border:1px dashed var(--line);overflow:hidden;display:grid;grid-template-columns:1fr 1fr}
 .thumbs img{width:100%;height:100%;object-fit:cover}
 .thumbs span{background:repeating-linear-gradient(45deg,var(--line) 0 6px,transparent 6px 12px)}
-#result img{display:block;width:100%;max-width:330px;margin:0 auto;box-shadow:0 18px 40px -18px rgba(40,20,25,.5)}
-#result.drop img{animation:drop 1.8s cubic-bezier(.2,.7,.2,1)}
-@keyframes drop{from{transform:translateY(-36px);opacity:0;clip-path:inset(0 0 100% 0)}to{clip-path:inset(0 0 0 0)}}
+.stage{perspective:1600px;touch-action:none;height:min(74vh,660px);display:grid;place-items:center;cursor:grab;user-select:none;-webkit-user-select:none;outline:none}
+.stage:active{cursor:grabbing}
+.card3d{position:relative;height:100%;aspect-ratio:1/3;transform-style:preserve-3d;will-change:transform;transform:rotateX(-6deg) rotateY(-18deg)}
+.face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:4px;overflow:hidden;box-shadow:0 30px 50px -28px rgba(40,20,30,.55)}
+.face canvas{width:100%;height:100%;display:block}
+.front{transform:translateZ(2px)}.back{transform:rotateY(180deg) translateZ(2px)}
+.slab{position:absolute;inset:0;border-radius:4px;background:#e6ddd1;transform:translateZ(var(--z))}
+.sheen{position:absolute;inset:0;background:linear-gradient(105deg,transparent 38%,rgba(255,255,255,.35) 50%,transparent 62%);background-size:320% 100%;mix-blend-mode:soft-light;pointer-events:none}
+#liveBtn[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#liveBtn[aria-pressed=true]::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#f0a7b0;margin-right:8px;vertical-align:1px;animation:breathe 1.6s ease-in-out infinite}
+.camback{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;background:var(--rose);border-color:var(--rose);color:#fff}
 .center{justify-content:center;text-align:center}
 .big{font:italic 500 30px/1.15 "Cormorant Garamond",serif;margin:0}
 #toast{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;max-width:90vw;opacity:0;transition:opacity .3s;pointer-events:none;z-index:9}
 #toast.show{opacity:1}
 .linkbox{font:14px "Share Tech Mono",monospace;word-break:break-all;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;user-select:all}
-@media (prefers-reduced-motion:reduce){.dot.on,#result.drop img{animation:none}}
+@media (prefers-reduced-motion:reduce){.dot.on,#liveBtn::before{animation:none!important}}
 </style>
 </head>
 <body>
@@ -84,14 +92,15 @@ button:disabled{opacity:.45;cursor:default}
       <input id="nm" type="text" maxlength="20" autocomplete="given-name" placeholder="e.g. Bona"></div>
     <button id="go">Step inside</button>
     <p class="note">Your camera and microphone turn on when you step inside. The video call isn't recorded.</p>
+    <p class="note hidden" id="inapp"><strong>Opened inside WhatsApp or another app?</strong> Tap ⋮ and choose "Open in Chrome" (or Safari) so your camera stays on.</p>
     <p class="note hidden" id="driveNote">Finished strips and their photos are saved to the booth owner's Google Drive.</p>
   </section>
 
   <!-- room full -->
   <section id="full" class="card stack hidden center">
     <p class="big">This booth is taken.</p>
-    <p class="note">Two people are already inside. Only two fit in this booth.</p>
-    <div class="row center"><button id="newBooth" class="ghost">Open a new booth</button></div>
+    <p class="note">Two people are already inside. Only two fit in this booth. If one of them is you on another device, close that one and try again.</p>
+    <div class="row center"><button id="retryFull">Try again</button><button id="newBooth" class="ghost">Open a new booth</button></div>
   </section>
 
   <!-- booth -->
@@ -103,6 +112,7 @@ button:disabled{opacity:.45;cursor:default}
         <div class="count" id="count"></div>
         <div class="frameno hidden" id="frameno"></div>
         <div class="flash" id="flash"></div>
+        <button class="camback hidden" id="camBack">Turn camera back on</button>
       </div>
       <div class="bar">
         <span><span class="dot" id="dot"></span><span id="status">Connecting…</span></span>
@@ -132,13 +142,25 @@ button:disabled{opacity:.45;cursor:default}
     </div>
 
     <section id="result" class="stack hidden">
-      <img id="stripImg" alt="Your photo strip">
+      <div class="stage" id="stage" tabindex="0" aria-label="Your photo strip. Drag to turn it, double-tap to flip.">
+        <div class="card3d" id="card3d">
+          <div class="slab" style="--z:-1.5px"></div><div class="slab" style="--z:-0.5px"></div><div class="slab" style="--z:0.5px"></div><div class="slab" style="--z:1.5px"></div>
+          <div class="face front"><canvas id="frontCv"></canvas><div class="sheen" id="sheen"></div></div>
+          <div class="face back"><canvas id="backCv"></canvas></div>
+        </div>
+      </div>
+      <p class="note" style="text-align:center">Drag to turn it · double-tap to flip</p>
+      <div class="row center">
+        <button id="liveBtn" class="ghost" aria-pressed="false" disabled>Live</button>
+        <button id="flip" class="ghost">Flip</button>
+      </div>
       <div class="row center">
         <button id="dlPng">Download PNG</button>
-        <button id="dlJpg" class="ghost">Download JPG</button>
+        <button id="dlLive" class="ghost" disabled>Live video</button>
+        <button id="dlJpg" class="ghost">JPG</button>
         <button id="share" class="ghost hidden">Share</button>
       </div>
-      <p class="note center" id="driveSaved" style="text-align:center"></p>
+      <p class="note" id="driveSaved" style="text-align:center"></p>
     </section>
   </section>
 </main>
@@ -366,6 +388,58 @@ window.AT_renderStrip = async function(o){
   }};
   return (T[o.template]||T.movie)();
 };
+/* ---------- the back of the strip ---------- */
+window.AT_renderBack = async function(o){
+  /* o: {template, names:{host,guest}, tz:{host,guest}, at, W, H} */
+  const W=o.W, H=o.H, c=document.createElement("canvas"); c.width=W; c.height=H; const x=c.getContext("2d");
+  const d=new Date(o.at||Date.now()), MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  const city=z=>z?String(z).split("/").pop().replace(/_/g," "):"";
+  const nH=o.names.host||"", nG=o.names.guest||"", names=[nH,nG].filter(Boolean).join(" & ");
+  const date=d.getDate()+" "+MON[d.getMonth()]+" "+d.getFullYear();
+  const center=(t,y,font,col)=>{ x.font=font; x.fillStyle=col; x.textAlign="center"; x.fillText(t,W/2,y); };
+  const heart=(cx,cy,s)=>{ x.beginPath(); x.moveTo(cx,cy+s*.9); x.bezierCurveTo(cx-s*1.4,cy-s*.1,cx-s*.6,cy-s*1.1,cx,cy-s*.35); x.bezierCurveTo(cx+s*.6,cy-s*1.1,cx+s*1.4,cy-s*.1,cx,cy+s*.9); x.fill(); };
+  try{ await Promise.all(['400 40px "DM Serif Display"','40px "Bebas Neue"','italic 400 34px "Cormorant Garamond"','500 16px Jost','20px "Share Tech Mono"'].map(f=>document.fonts.load(f))); }catch{}
+  const t=o.template;
+  if(t==="movie"){
+    x.fillStyle="#2f5e98"; x.fillRect(0,0,W,H); x.fillStyle="#f8f2e4"; x.fillRect(26,26,W-52,H-52);
+    x.strokeStyle="#b8302f"; x.lineWidth=3; x.strokeRect(46,46,W-92,H-92);
+    x.save(); x.translate(W/2,H/2); x.rotate(-Math.PI/2);
+    x.font='400 150px "DM Serif Display", Georgia, serif'; x.fillStyle="rgba(184,48,47,.92)"; x.textAlign="center"; x.fillText("ADMIT TWO",0,40);
+    x.font='500 26px Jost, sans-serif'; x.fillStyle="#2f5e98"; x.fillText(names.toUpperCase()+"  ·  "+date.toUpperCase(),0,120); x.restore();
+    center("KEEP THIS STUB",110,'500 18px Jost, sans-serif',"#b8302f"); center("NO. 0214",H-90,'20px "Share Tech Mono", monospace',"#2f5e98");
+  } else if(t==="boarding"){
+    x.fillStyle="#e8dde4"; x.fillRect(0,0,W,H); x.fillStyle="#fbf7f1"; x.fillRect(30,30,W-60,H-60); x.fillStyle="#7a5876"; x.fillRect(30,30,W-60,92);
+    center("ALMOST TOGETHER AIR",88,'500 22px Jost, sans-serif',"#f6eaf0");
+    center("Two passengers.",H/2-40,'italic 400 56px "Cormorant Garamond", Georgia, serif',"#7a5876");
+    center("One window seat.",H/2+30,'italic 400 56px "Cormorant Garamond", Georgia, serif',"#7a5876");
+    center((city(o.tz.host)||"Here")+"  →  "+(city(o.tz.guest)||"There"),H/2+120,'400 34px "Bebas Neue", Impact, sans-serif',"#2f2430");
+    center("FLIGHT AT 214 · "+date.toUpperCase(),H-80,'18px "Share Tech Mono", monospace',"#8c7c88");
+  } else if(t==="airmail"){
+    x.fillStyle="#f8f2e6"; x.fillRect(0,0,W,H);
+    x.save(); x.beginPath(); x.rect(0,0,W,H); x.rect(24,24,W-48,H-48); x.clip("evenodd"); x.translate(W/2,H/2); x.rotate(-Math.PI/4); const sp=Math.hypot(W,H);
+    for(let s=-sp,k=0;s<sp;s+=22,k++){ if(k%4===0){x.fillStyle="#c4433c";x.fillRect(s,-sp,14,sp*2);} if(k%4===2){x.fillStyle="#2d5a97";x.fillRect(s,-sp,14,sp*2);} } x.restore();
+    center("POST CARD",120,'400 64px "Bebas Neue", Impact, sans-serif',"#2d5a97");
+    x.strokeStyle="rgba(45,90,151,.35)"; x.lineWidth=1.5; x.beginPath(); x.moveTo(70,170); x.lineTo(W-70,170); x.stroke();
+    x.textAlign="left"; x.fillStyle="#2b3550"; x.font='italic 400 40px "Cormorant Garamond", Georgia, serif';
+    const lines=["Dear "+(nG||"you")+",","Same strip,","different skies.","See you soon,",nH||"me"];
+    lines.forEach((l,i)=>{ x.fillText(l,90,H/2-200+i*96); x.beginPath(); x.moveTo(90,H/2-184+i*96); x.lineTo(W-90,H/2-184+i*96); x.stroke(); });
+    x.fillStyle="#c4433c"; heart(W-120,H/2+190,9);
+    center(date,H-90,'18px "Share Tech Mono", monospace',"#2d5a97");
+  } else if(t==="film"){
+    x.fillStyle="#1a1516"; x.fillRect(0,0,W,H); x.fillStyle="#e9e2d8"; for(let y=18;y<H-30;y+=44){ x.fillRect(22,y,18,26); x.fillRect(W-40,y,18,26); }
+    x.save(); x.translate(W/2,H/2); x.rotate(-Math.PI/2); x.font='22px "Share Tech Mono", monospace'; x.fillStyle="#e3893d"; x.textAlign="center";
+    for(let i=-3;i<=3;i++) x.fillText("ALMOST TOGETHER 400  ▸  "+(names.toUpperCase()||"TWO"),i*320,(i%2)*90); x.restore();
+  } else {
+    x.fillStyle="#f6efe4"; x.fillRect(0,0,W,H);
+    center("for you,",H/2-30,'italic 400 64px "Cormorant Garamond", Georgia, serif',"#3a2a26");
+    center("from me",H/2+40,'italic 400 64px "Cormorant Garamond", Georgia, serif',"#3a2a26");
+    x.fillStyle="rgba(217,119,47,.9)"; heart(W/2,H/2+110,8);
+    center(names+"  ·  "+date,H-80,'400 18px Jost, sans-serif',"#8b766e");
+  }
+  const g=document.createElement("canvas"); g.width=g.height=128; const gx=g.getContext("2d"), dd=gx.createImageData(128,128); for(let i=0;i<dd.data.length;i+=4){ const v=Math.random()*255; dd.data[i]=dd.data[i+1]=dd.data[i+2]=v; dd.data[i+3]=255; } gx.putImageData(dd,0,0);
+  x.save(); x.globalAlpha=.05; x.globalCompositeOperation="overlay"; x.fillStyle=x.createPattern(g,"repeat"); x.fillRect(0,0,W,H); x.restore();
+  return c;
+};
 </script>
 <script>
 {
@@ -413,12 +487,14 @@ let myName = ls.get("at-name")||"", role = null, peer = null, conn = null, call 
 let localStream = null, remoteStream = null, them = null, remoteLive = false, route = "";
 let look = {filter:"bloom", style:"movie", caption:""};
 let round = 1, session = null, counting = false, stripDone = false;
-let pendingSnap = 0, stripBlob = null, rendered = "", drawToken = 0, lastSeen = 0, knockFails = 0, recalls = 0, wakeLock = null;
+const CID = ls.get("at-cid") || (()=>{ const v=newCode()+newCode(); ls.set("at-cid",v); return v; })();
+let restarting = false, live = {frames:[], playing:false, ready:false}, pendingSnap = 0, stripBlob = null, rendered = "", drawToken = 0, lastSeen = 0, knockFails = 0, recalls = 0, wakeLock = null;
 
 /* ---------- entry ---------- */
 $("#nm").value = myName;
 if(code) $("#enterTitle").textContent = "You've been invited into a booth";
 if(DRIVE_URL) $("#driveNote").classList.remove("hidden");
+if(/; wv\)|FBAN|FBAV|Instagram|Line\/|WhatsApp|TikTok/i.test(navigator.userAgent)) $("#inapp").classList.remove("hidden");
 $("#nm").onkeydown = e=>{ if(e.key==="Enter") $("#go").click(); };
 $("#go").onclick = async ()=>{
   const v = $("#nm").value.trim().slice(0,20); if(!v){ $("#nm").focus(); return; }
@@ -434,13 +510,41 @@ $("#go").onclick = async ()=>{
   claim();
 };
 $("#newBooth").onclick = ()=>{ location.hash=""; location.reload(); };
+$("#retryFull").onclick = ()=>location.reload();
+$("#camBack").onclick = ()=>{ $("#camBack").classList.add("hidden"); restartCamera(); };
 async function startCamera(){
   if(!window.isSecureContext || !navigator.mediaDevices){ toast("The camera only works when this page is opened from its https link."); return false; }
   try{
-    localStream = await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:960},height:{ideal:1280}},audio:{echoCancellation:true,noiseSuppression:true}});
-    return true;
+    localStream = await navigator.mediaDevices.getUserMedia(CAM);
+    watchTrack(); return true;
   }catch(e){ toast("Camera blocked. Allow camera and microphone for this site, then try again."); return false; }
 }
+const CAM = {video:{facingMode:"user",width:{ideal:960},height:{ideal:1280}},audio:{echoCancellation:true,noiseSuppression:true}};
+/* camera keeper: if the camera stops (app switch, another app grabbing it, a glitch), turn it back on */
+function watchTrack(){
+  const vt = localStream && localStream.getVideoTracks()[0]; if(!vt) return;
+  vt.onended = ()=>restartCamera();
+  vt.onmute = ()=>setTimeout(()=>{ if(vt.muted && vt.readyState==="live" && document.visibilityState==="visible") restartCamera(); },2000);
+}
+async function restartCamera(){
+  if(restarting || !localStream) return; restarting = true;
+  const micOn = !localStream.getAudioTracks().some(t=>!t.enabled);
+  const old = localStream; old.getTracks().forEach(t=>{ t.onended=null; t.onmute=null; t.stop(); });
+  try{
+    const s = await navigator.mediaDevices.getUserMedia(CAM);
+    s.getAudioTracks().forEach(t=>t.enabled=micOn);
+    localStream = s; watchTrack();
+    try{ const pc=call&&call.peerConnection; if(pc) for(const snd of pc.getSenders()){ const nt=s.getTracks().find(t=>snd.track ? t.kind===snd.track.kind : false); if(nt) await snd.replaceTrack(nt); } }catch{}
+    $("#camBack").classList.add("hidden");
+  }catch(e){ $("#camBack").classList.remove("hidden"); }
+  restarting = false; renderSeats();
+}
+setInterval(()=>{
+  if(!localStream || restarting || document.visibilityState!=="visible") return;
+  const vt = localStream.getVideoTracks()[0];
+  if(!vt || vt.readyState==="ended") return restartCamera();
+  document.querySelectorAll(".seat video").forEach(v=>{ if(v.paused && v.srcObject) v.play().catch(()=>{}); });
+},2000);
 async function keepAwake(){ try{ if("wakeLock" in navigator){ wakeLock = await navigator.wakeLock.request("screen"); } }catch{} }
 
 /* ---------- connection: first in holds the room, second joins, third is turned away ---------- */
@@ -466,7 +570,7 @@ function joinAsGuest(){
     setStatus(knockFails ? "Still trying to reach them…" : "Knocking on the booth…");
     const c = p.connect(PREFIX+code,{reliable:true});
     let answered=false;
-    c.on("open",()=>{ c.send({t:"hello",name:myName,tz}); });
+    c.on("open",()=>{ c.send({t:"hello",name:myName,tz,cid:CID}); });
     c.on("data",d=>{
       if(!d||typeof d!=="object") return;
       if(d.t==="full"){ answered=true; showFull(); return; }
@@ -491,13 +595,16 @@ function joinAsGuest(){
   p.on("disconnected",()=>{ if(peer===p && !p.destroyed) setTimeout(()=>{ try{ if(peer===p && p.disconnected && !p.destroyed) p.reconnect(); }catch{} },1000); });
 }
 function onIncoming(c){
-  if(conn && conn.open){ c.on("open",()=>{ try{c.send({t:"full"})}catch{} setTimeout(()=>{try{c.close()}catch{}},800); }); return; }
   let greeted=false;
   c.on("data",d=>{
     if(!d||typeof d!=="object") return;
     if(d.t==="hello" && !greeted){
-      if(conn && conn.open && conn!==c){ c.send({t:"full"}); setTimeout(()=>{try{c.close()}catch{}},800); return; }
-      greeted=true; conn=c; them={name:clean(d.name,20)||"Them",tz:clean(d.tz,60)};
+      if(conn && conn.open && conn!==c){
+        const same = them && d.cid && d.cid===them.cid, stale = Date.now()-lastSeen>8000;
+        if(!same && !stale){ c.send({t:"full"}); setTimeout(()=>{try{c.close()}catch{}},800); return; }
+        const old=conn; conn=null; try{ call&&call.close(); }catch{} call=null; remoteStream=null; remoteLive=false; try{ old.close(); }catch{}
+      }
+      greeted=true; conn=c; them={name:clean(d.name,20)||"Them",tz:clean(d.tz,60),cid:clean(d.cid,40)};
       resetRound(false);
       c.send({t:"welcome",name:myName,tz,look,r:round}); wireConn(); renderSeats(); renderControls();
       toast(them.name+" stepped in");
@@ -563,16 +670,11 @@ function showFull(){ destroyPeer(); localStream && localStream.getTracks().forEa
 function send(o){ try{ conn && conn.open && conn.send(o); }catch{} }
 
 /* camera and screen recovery when switching apps on a phone */
-document.addEventListener("visibilitychange", async ()=>{
+document.addEventListener("visibilitychange", ()=>{
   if(document.visibilityState!=="visible" || !localStream) return;
   keepAwake();
   const vt = localStream.getVideoTracks()[0];
-  if(!vt || vt.readyState==="ended"){
-    const old = localStream; if(!(await startCamera())) return;
-    old.getTracks().forEach(t=>t.stop());
-    try{ const pc=call&&call.peerConnection; if(pc) for(const s of pc.getSenders()){ const nt=localStream.getTracks().find(t=>s.track && t.kind===s.track.kind); if(nt) await s.replaceTrack(nt); } }catch{}
-    renderSeats();
-  }
+  if(!vt || vt.readyState==="ended" || vt.muted) restartCamera();
   if(peer && peer.disconnected && !peer.destroyed){ try{ peer.reconnect(); }catch{} }
   if(conn && call && call.peerConnection && ["failed","disconnected"].includes(call.peerConnection.iceConnectionState)) recall();
 });
@@ -584,6 +686,9 @@ function onData(d){
   if(d.t==="snap"){ if(d.r!==round) return; if(!counting && d.n===nextN()) snap(d.n); else if(counting && d.n>nextN()) pendingSnap=d.n; }
   else if(d.t==="shot" && Number.isInteger(d.n) && d.n>=1 && d.n<=4 && d.r===round && typeof d.img==="string" && d.img.startsWith("data:image/jpeg")){
     ensureSession(); session[otherSide()][d.n-1]=d.img; renderThumbs(); renderControls(); maybeDevelop(); }
+  else if(d.t==="live" && Number.isInteger(d.n) && d.n>=1 && d.n<=4 && d.r===round && Array.isArray(d.frames)){
+    const fr=d.frames.filter(f=>typeof f==="string" && f.startsWith("data:image/jpeg")).slice(0,16);
+    if(fr.length){ ensureSession(); session.live[otherSide()][d.n-1]={frames:fr,key:Math.min(Math.max(0,d.key|0),fr.length-1)}; maybeLive(); } }
   else if(d.t==="round" && Number.isInteger(d.r) && d.r>round){ round=d.r; resetRound(false); }
   else if(d.t==="look" && d.look) applyLook(d.look,false);
   else if(d.t==="recall" && role==="guest") placeCall();
@@ -614,6 +719,8 @@ function renderControls(){
 }
 setInterval(()=>{ if(them && remoteLive) renderControls(); },30000);
 function seatVideo(el,stream,mine,label){
+  const cur = el.querySelector("video");
+  if(stream && cur && cur.srcObject===stream && (el.dataset.me==="1")===!!mine){ const tg=el.querySelector(".tag"); if(tg) tg.textContent = mine ? myName+" (you)" : (them?them.name:"waiting"); if(cur.paused) cur.play().catch(()=>{}); return; }
   el.textContent=""; delete el.dataset.me;
   if(stream){
     const v=document.createElement("video"); v.autoplay=true; v.playsInline=true; v.muted=!!mine; if(mine) v.className="me"; v.srcObject=stream; v.style.filter=curFilter().css; el.append(v);
@@ -649,12 +756,12 @@ let capT; $("#cap").oninput = e=>{ clearTimeout(capT); capT=setTimeout(()=>apply
 /* ---------- shooting: one press per photo ---------- */
 function ensureSession(){
   if(session) return;
-  session = {sid:code+"-"+round, host:[], guest:[], at:Date.now(), duo:true, names:{host:"",guest:""}, tz:{host:"",guest:""}, saved:false};
+  session = {sid:code+"-"+round, host:[], guest:[], live:{host:[],guest:[]}, at:Date.now(), duo:true, names:{host:"",guest:""}, tz:{host:"",guest:""}, saved:false};
   session.names[mySide()]=myName; session.tz[mySide()]=tz;
   if(them){ session.names[otherSide()]=them.name; session.tz[otherSide()]=them.tz; }
 }
 function resetRound(share){
-  session=null; stripDone=false; counting=false; rendered="";
+  session=null; stripDone=false; counting=false; rendered=""; drawToken++; stopLive(); live={frames:[],playing:false,ready:false}; mainStrip=null; liveVideo=null; $("#dlLive").disabled=true;
   $("#result").classList.add("hidden"); renderThumbs(); renderControls();
   if(share) send({t:"round",r:round});
 }
@@ -669,23 +776,27 @@ async function snap(n){
   counting = true; ensureSession(); renderControls();
   $("#window").scrollIntoView({behavior:"smooth",block:"center"});
   $("#frameno").textContent = n+" of 4"; $("#frameno").classList.remove("hidden");
-  for(const k of [3,2,1]){ $("#count").textContent=k; await sleep(850); }
+  const burst=[]; let bt=null;
+  for(const k of [3,2,1]){ $("#count").textContent=k; if(k===1) bt=setInterval(()=>{ const f=grab(240,320,.7); if(f && burst.length<16) burst.push(f); },110); await sleep(850); }
   $("#count").textContent="";
-  const img = grab();
+  const img = grab(); const key = burst.length; const kf = grab(240,320,.7); if(kf) burst.push(kf);
   const f=$("#flash"); f.classList.add("on"); requestAnimationFrame(()=>requestAnimationFrame(()=>f.classList.remove("on")));
   if(img && session){ session[mySide()][n-1]=img; send({t:"shot",r:round,n,img}); }
-  await sleep(500);
+  await sleep(600); clearInterval(bt);
+  if(session && burst.length){ session.live[mySide()][n-1]={frames:burst,key}; send({t:"live",r:round,n,frames:burst,key}); }
   $("#frameno").classList.add("hidden");
   counting = false; renderThumbs(); renderControls(); maybeDevelop();
+  maybeLive();
   if(pendingSnap && pendingSnap===nextN()){ const p=pendingSnap; pendingSnap=0; snap(p); } else pendingSnap=0;
 }
-function grab(){
+function grab(w,h,q){
+  w=w||600; h=h||800;
   const v = document.querySelector(".seat[data-me] video"); if(!v || !v.videoWidth) return null;
   const W=v.videoWidth, H=v.videoHeight; let cw=W, ch=W*4/3; if(ch>H){ ch=H; cw=H*3/4; }
-  const c=document.createElement("canvas"); c.width=600; c.height=800; const x=c.getContext("2d");
-  x.translate(600,0); x.scale(-1,1);
-  x.drawImage(v,(W-cw)/2,(H-ch)/2,cw,ch,0,0,600,800);
-  return c.toDataURL("image/jpeg",0.86);
+  const c=document.createElement("canvas"); c.width=w; c.height=h; const x=c.getContext("2d");
+  x.translate(w,0); x.scale(-1,1);
+  x.drawImage(v,(W-cw)/2,(H-ch)/2,cw,ch,0,0,w,h);
+  return c.toDataURL("image/jpeg",q||0.86);
 }
 function complete(){ return !!session && session.host.filter(Boolean).length===4 && session.guest.filter(Boolean).length===4; }
 function maybeDevelop(){ if(!counting && complete() && !stripDone){ stripDone=true; renderControls(); drawStrip(true); } }
@@ -696,33 +807,134 @@ function renderThumbs(){
     box.append(d); }
 }
 
-/* ---------- the strip ---------- */
+/* ---------- the strip, as a 3D object with live photos ---------- */
+let mainStrip = null, liveT = null, liveIdx = 0, liveDir = 1, liveVideo = null, liveDriveT = null;
+const stripOpts = ()=>({template:look.style, filter:look.filter, caption:look.caption, names:session.names, tz:session.tz, at:session.at, sid:session.sid, photos:{host:session.host,guest:session.guest}, duo:true});
 async function drawStrip(animate){
   if(!session) return;
   const key = session.sid+JSON.stringify(look);
   if(key===rendered && !animate) return; rendered=key; const token=++drawToken;
-  let c;
-  try{ c = await window.AT_renderStrip({template:look.style, filter:look.filter, caption:look.caption, names:session.names, tz:session.tz, at:session.at, sid:session.sid, photos:{host:session.host,guest:session.guest}, duo:true}); }
-  catch(e){ toast("Couldn't make the strip. Try another design."); return; }
+  let c, back;
+  try{
+    c = await window.AT_renderStrip(stripOpts());
+    back = await window.AT_renderBack({template:look.style, names:session.names, tz:session.tz, at:session.at, W:c.width, H:c.height});
+  }catch(e){ toast("Couldn't make the strip. Try another design."); return; }
   if(token!==drawToken) return;
-  c.toBlob(b=>{
-    if(token!==drawToken) return;
-    stripBlob=b; const img=$("#stripImg"), old=img.src; img.src=URL.createObjectURL(b); if(old.startsWith("blob:")) URL.revokeObjectURL(old);
-    const r=$("#result"); r.classList.remove("hidden");
-    if(animate){ r.classList.remove("drop"); void r.offsetWidth; r.classList.add("drop"); r.scrollIntoView({behavior:"smooth",block:"start"}); }
-    saveToDrive(c, !session.saved);
-  },"image/png");
+  mainStrip = c; liveVideo = null;
+  const fc=$("#frontCv"), bc=$("#backCv");
+  fc.width=c.width; fc.height=c.height; fc.getContext("2d").drawImage(c,0,0);
+  bc.width=back.width; bc.height=back.height; bc.getContext("2d").drawImage(back,0,0);
+  $("#card3d").style.aspectRatio = c.width+" / "+c.height;
+  c.toBlob(b=>{ if(token===drawToken) stripBlob=b; },"image/png");
+  const r=$("#result"), first=r.classList.contains("hidden"); r.classList.remove("hidden");
+  if(animate||first){ r.scrollIntoView({behavior:"smooth",block:"start"}); spinIn(); }
+  startSpinLoop();
+  saveToDrive(c, !session.saved);
+  buildLive(token);
 }
+function liveComplete(){ if(!session||!session.live) return false; for(const s of ["host","guest"]) for(let i=0;i<4;i++){ const l=session.live[s][i]; if(!l||!l.frames||!l.frames.length) return false; } return true; }
+function maybeLive(){ if(stripDone && mainStrip && liveComplete() && !live.ready && !live.building) buildLive(drawToken); }
+async function buildLive(token){
+  const btn=$("#liveBtn");
+  if(!liveComplete()){ btn.disabled=true; btn.textContent="Live · waiting for photos"; return; }
+  stopLive(); live = {frames:[], playing:false, ready:false, building:true};
+  btn.disabled=true; btn.textContent="Making it live…";
+  const N=12, base=stripOpts(), scale=Math.min(1,480/mainStrip.width);
+  for(let i=0;i<N;i++){
+    if(token!==drawToken){ return; }
+    const t=i/(N-1);
+    const pick=side=>[0,1,2,3].map(j=>{ const l=session.live[side][j]; return l.frames[Math.round(t*(l.frames.length-1))]; });
+    let c; try{ c = await window.AT_renderStrip({...base, photos:{host:pick("host"),guest:pick("guest")}}); }catch{ live.building=false; btn.textContent="Live unavailable"; return; }
+    const s=document.createElement("canvas"); s.width=Math.round(c.width*scale); s.height=Math.round(c.height*scale); s.getContext("2d").drawImage(c,0,0,s.width,s.height);
+    live.frames.push(s); await sleep(0);
+  }
+  if(token!==drawToken) return;
+  live.ready=true; live.building=false; btn.disabled=false; btn.textContent="Live"; playLive(true);
+  $("#dlLive").disabled=false;
+  clearTimeout(liveDriveT); liveDriveT=setTimeout(()=>{ if(token===drawToken) saveLiveToDrive(); },5000);
+}
+function playLive(on){
+  clearInterval(liveT); live.playing = !!on && live.ready;
+  $("#liveBtn").setAttribute("aria-pressed",String(live.playing));
+  const fc=$("#frontCv"), x=fc.getContext("2d");
+  if(!live.playing){ if(mainStrip) x.drawImage(mainStrip,0,0); return; }
+  liveIdx=0; liveDir=1;
+  liveT=setInterval(()=>{ const f=live.frames[liveIdx]; if(!f) return; x.drawImage(f,0,0,fc.width,fc.height); if(liveIdx>=live.frames.length-1) liveDir=-1; else if(liveIdx<=0) liveDir=1; liveIdx+=liveDir; },100);
+}
+function stopLive(){ clearInterval(liveT); if(live) live.playing=false; const b=$("#liveBtn"); if(b) b.setAttribute("aria-pressed","false"); }
+$("#liveBtn").onclick = ()=>playLive(!live.playing);
+
+/* drag to turn, double-tap or Flip to see the back */
+let rx=-6, ry=-18, vy=0, drag=null, spin=0, lastTap=0, spinning=false;
+const reduceMotion = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+const stage=$("#stage"), card=$("#card3d");
+stage.addEventListener("pointerdown",e=>{ drag={x:e.clientX,y:e.clientY,rx,ry,lx:e.clientX,lt:performance.now(),moved:false}; spin=0; vy=0; try{stage.setPointerCapture(e.pointerId)}catch{} });
+stage.addEventListener("pointermove",e=>{
+  if(!drag) return; const dx=e.clientX-drag.x, dy=e.clientY-drag.y;
+  if(Math.abs(dx)+Math.abs(dy)>5) drag.moved=true;
+  ry=drag.ry+dx*0.55; rx=Math.max(-40,Math.min(40,drag.rx-dy*0.3));
+  const now=performance.now(); vy=(e.clientX-drag.lx)*0.55*16/Math.max(8,now-drag.lt); drag.lx=e.clientX; drag.lt=now;
+});
+const endDrag=()=>{ if(!drag) return; if(!drag.moved){ const now=performance.now(); if(now-lastTap<320) flip(); lastTap=now; } drag=null; vy=Math.max(-25,Math.min(25,vy)); };
+stage.addEventListener("pointerup",endDrag); stage.addEventListener("pointercancel",endDrag);
+stage.addEventListener("keydown",e=>{ if(e.key==="ArrowLeft"){ spin-=30; } else if(e.key==="ArrowRight"){ spin+=30; } else if(e.key==="Enter"||e.key===" "){ e.preventDefault(); flip(); } });
+function flip(){ spin += 180; }
+$("#flip").onclick = flip;
+function spinIn(){ ry=-378; rx=-6; vy=0; spin=reduceMotion?0:360; if(reduceMotion) ry=-18; }
+function startSpinLoop(){ if(spinning) return; spinning=true; requestAnimationFrame(tick); }
+function tick(t){
+  if($("#result").classList.contains("hidden")){ spinning=false; return; }
+  if(!drag){
+    if(spin){ const step=spin*0.09; ry+=step; spin-=step; if(Math.abs(spin)<0.2){ ry+=spin; spin=0; } }
+    else { ry+=vy; vy*=0.94; if(Math.abs(vy)<0.02){ vy=0; if(!reduceMotion) ry+=Math.sin(t/1600)*0.05; } }
+    rx += (-6-rx)*0.05;
+  }
+  card.style.transform="rotateX("+rx.toFixed(2)+"deg) rotateY("+ry.toFixed(2)+"deg)";
+  $("#sheen").style.backgroundPosition=(50+Math.sin(ry*Math.PI/180)*70).toFixed(1)+"% 0";
+  requestAnimationFrame(tick);
+}
+
+/* live strip as a short video (download, and the copy saved to Drive) */
+function exportLiveVideo(){
+  if(liveVideo) return liveVideo;
+  liveVideo = (async ()=>{
+    if(!live.ready || !window.MediaRecorder) return null;
+    const type=["video/mp4;codecs=avc1","video/mp4","video/webm;codecs=vp9","video/webm"].find(t=>{ try{ return MediaRecorder.isTypeSupported(t); }catch{ return false; } });
+    if(!type) return null;
+    const f0=live.frames[0], c=document.createElement("canvas"); c.width=f0.width; c.height=f0.height; const x=c.getContext("2d");
+    x.drawImage(mainStrip,0,0,c.width,c.height);
+    const st=c.captureStream(30), rec=new MediaRecorder(st,{mimeType:type,videoBitsPerSecond:2500000}), chunks=[];
+    rec.ondataavailable=e=>{ if(e.data && e.data.size) chunks.push(e.data); };
+    const done=new Promise(r=>rec.onstop=r); rec.start(250);
+    const seq=[...live.frames, ...live.frames.slice(1,-1).reverse()];
+    for(let loop=0;loop<3;loop++) for(const f of seq){ x.drawImage(f,0,0); await sleep(100); }
+    x.drawImage(mainStrip,0,0,c.width,c.height); await sleep(700);
+    rec.stop(); await done; st.getTracks().forEach(t=>t.stop());
+    return chunks.length ? new Blob(chunks,{type:type.split(";")[0]}) : null;
+  })();
+  return liveVideo;
+}
+$("#dlLive").onclick = async ()=>{
+  const b=$("#dlLive"); b.disabled=true; const label=b.textContent; b.textContent="Making the video…";
+  const v = await exportLiveVideo(); b.disabled=false; b.textContent=label;
+  if(v) saveBlob(v, fname(v.type.includes("mp4")?"mp4":"webm")); else toast("This browser can't make videos. Try Chrome.");
+};
 
 /* ---------- saving to the booth owner's Google Drive (the host's page sends it, once) ---------- */
 let driveT;
+function folderName(s){ const d=new Date(s.at), pad=n=>String(n).padStart(2,"0"); return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+" "+pad(d.getHours())+"."+pad(d.getMinutes())+" \u00b7 "+s.names.host+" & "+s.names.guest; }
+async function saveLiveToDrive(){
+  if(!DRIVE_URL || role!=="host" || !session || document.visibilityState!=="visible") return;
+  const s=session, v=await exportLiveVideo(); if(!v || s!==session) return;
+  const data = await new Promise(r=>{ const fr=new FileReader(); fr.onload=()=>r(fr.result); fr.readAsDataURL(v); });
+  try{ await fetch(DRIVE_URL,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({key:DRIVE_KEY,folder:folderName(s),files:[{name:"live strip."+(v.type.includes("mp4")?"mp4":"webm"),type:v.type,data}]})}); }catch{}
+}
 function saveToDrive(canvas, withPhotos){
   if(!DRIVE_URL || role!=="host" || !session) return;
   clearTimeout(driveT);
   driveT = setTimeout(async ()=>{
     const s = session; if(!s) return;
-    const d = new Date(s.at), pad=n=>String(n).padStart(2,"0");
-    const folder = d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+" "+pad(d.getHours())+"."+pad(d.getMinutes())+" · "+s.names.host+" & "+s.names.guest;
+    const folder = folderName(s);
     const files = [{name:"strip.jpg", type:"image/jpeg", data:canvas.toDataURL("image/jpeg",0.9)}];
     if(withPhotos){ for(let i=0;i<4;i++){ files.push({name:"photo "+(i+1)+" - "+s.names.host+".jpg",type:"image/jpeg",data:s.host[i]}); files.push({name:"photo "+(i+1)+" - "+s.names.guest+".jpg",type:"image/jpeg",data:s.guest[i]}); } }
     try{
@@ -736,7 +948,7 @@ function saveToDrive(canvas, withPhotos){
 const fname = ext=>"almost-together-"+new Date().toISOString().slice(0,10)+"."+ext;
 function saveBlob(b,name){ const a=document.createElement("a"); a.href=URL.createObjectURL(b); a.download=name; document.body.append(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },2000); }
 $("#dlPng").onclick = ()=>{ if(stripBlob) saveBlob(stripBlob,fname("png")); };
-$("#dlJpg").onclick = async ()=>{ if(!stripBlob) return; const im=await loadImg($("#stripImg").src); const c=document.createElement("canvas"); c.width=im.width; c.height=im.height; c.getContext("2d").drawImage(im,0,0); c.toBlob(b=>saveBlob(b,fname("jpg")),"image/jpeg",0.92); };
+$("#dlJpg").onclick = ()=>{ if(mainStrip) mainStrip.toBlob(b=>saveBlob(b,fname("jpg")),"image/jpeg",0.92); };
 if(navigator.canShare && navigator.canShare({files:[new File([""],"a.png",{type:"image/png"})]})){
   $("#share").classList.remove("hidden");
   $("#share").onclick = async ()=>{ if(!stripBlob) return; try{ await navigator.share({files:[new File([stripBlob],fname("png"),{type:"image/png"})],title:"Almost Together"}); }catch{} };
