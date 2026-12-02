@@ -487,10 +487,13 @@ window.AT_renderBack = async function(o){
 <script>
 {
 /* =====================================================================
-   SETUP: two values from your booth set-up
-   LIVEKIT_URL  : your LiveKit project URL (starts with wss://)
-   BOOTH_SERVER : your Google Apps Script web app URL (room passes + Drive saving)
+   SETUP
+   TOKEN_SERVER_ID : LiveKit Cloud → Settings → "Token server" switch → copy the ID.
+                     This alone makes the booth connect. No other server needed.
+   BOOTH_SERVER    : optional Google Apps Script web app URL (saves strips to Drive;
+                     can also hand out room passes instead of the token server).
    ===================================================================== */
+const TOKEN_SERVER_ID = "";
 const LIVEKIT_URL = "";
 const BOOTH_SERVER = "";
 const DRIVE_KEY = "RhbAenTTNwWugTRC52Hb9NRT";
@@ -588,8 +591,20 @@ async function keepAwake(){ try{ if("wakeLock" in navigator){ wakeLock = await n
 /* ---------- connection: a LiveKit room on a real server (two people at most) ---------- */
 const LK = ()=>window.LivekitClient;
 const enc = new TextEncoder(), dec = new TextDecoder(), CHUNK = 12000;
-let room = null, connecting = false, wantOnline = false, myPubs = {video:null,audio:null}, remoteId = null, retryT = null, chunks = {}, weak = false;
+let failCount = 0, room = null, connecting = false, wantOnline = false, myPubs = {video:null,audio:null}, remoteId = null, retryT = null, chunks = {}, weak = false;
+let tokenSource = null;
 async function getPass(){
+  if(TOKEN_SERVER_ID){
+    const TS = LK().TokenSource;
+    if(!tokenSource){
+      if(TS && TS.developmentTokenServer) tokenSource = TS.developmentTokenServer(TOKEN_SERVER_ID);
+      else if(TS && TS.sandboxTokenServer) tokenSource = TS.sandboxTokenServer(TOKEN_SERVER_ID);
+      else if(LK().TokenSourceSandboxTokenServer) tokenSource = new (LK().TokenSourceSandboxTokenServer)(TOKEN_SERVER_ID,{});
+      else throw new Error("token source unavailable");
+    }
+    const d = await tokenSource.fetch({roomName:"at-"+code, participantIdentity:CID, participantName:myName});
+    return {token:d.participantToken, url:d.serverUrl};
+  }
   const u = BOOTH_SERVER+"?action=token&room="+encodeURIComponent(code)+"&id="+encodeURIComponent(CID)+"&name="+encodeURIComponent(myName);
   const r = await fetch(u,{cache:"no-store"}); const j = await r.json();
   if(!j.ok || !j.token) throw new Error(j.error||"no pass");
@@ -597,7 +612,7 @@ async function getPass(){
 }
 async function connect(){
   if(connecting || !LK()) return;
-  if(!BOOTH_SERVER){ setStatus("This booth isn't set up yet (missing booth server)."); return; }
+  if(!TOKEN_SERVER_ID && !BOOTH_SERVER){ setStatus("This booth isn't connected to LiveKit yet, so nobody can meet here. (Setup step missing.)"); return; }
   connecting = true; wantOnline = true; clearTimeout(retryT); $("#elsewhere").classList.add("hidden");
   setStatus(them ? "Reconnecting…" : "Opening the booth…");
   let r = null;
@@ -607,17 +622,21 @@ async function connect(){
     wireRoom(r);
     room = r;
     await r.connect(pass.url || LIVEKIT_URL, pass.token, {autoSubscribe:true});
-    const others = [...r.remoteParticipants.values()].filter(p=>p.identity!==CID);
-    if(others.length >= 2){ wantOnline=false; await r.disconnect(); connecting=false; return showFull(); }
-    others.forEach(onJoin);
+    const myJoin = (r.localParticipant && r.localParticipant.joinedAt) ? +r.localParticipant.joinedAt : Date.now();
+    const others = [...r.remoteParticipants.values()].filter(p=>p.identity!==CID).sort((a,b)=>(+a.joinedAt||0)-(+b.joinedAt||0));
+    if(others.length >= 2 && others.slice(0,2).every(p=>!p.joinedAt || +p.joinedAt<=myJoin)){ wantOnline=false; await r.disconnect(); connecting=false; return showFull(); }
+    if(others.length) onJoin(others[0]);
     await publishCamera();
-    connecting = false; setStatus(""); renderSeats(); renderControls();
+    connecting = false; failCount = 0; setStatus(""); renderSeats(); renderControls();
   }catch(e){
     connecting = false; if(r && room===r){ room=null; try{ await r.disconnect(); }catch{} }
     const msg = String(e && e.message || e);
     if(/full|max(imum)? ?participant|participants? limit|exceed/i.test(msg)){ wantOnline=false; return showFull(); }
-    setStatus(/keys missing/i.test(msg) ? "The booth isn't set up yet (LiveKit keys missing in the script)." : "Couldn't open the booth. Trying again…");
-    retryT = setTimeout(connect, 3000);
+    failCount++;
+    setStatus(/keys missing/i.test(msg) ? "The booth isn't set up yet (LiveKit keys missing in the script)."
+      : /token|401|403|unauthor|not found|404/i.test(msg) ? "LiveKit refused the pass. Check the token server is switched on."
+      : (failCount>=3 ? "Still can't reach the booth. Check your internet, or tap Change booth." : "Couldn't open the booth. Trying again…"));
+    retryT = setTimeout(connect, Math.min(15000, 2000*failCount));
   }
 }
 function wireRoom(r){
