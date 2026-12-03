@@ -99,7 +99,7 @@ body.landing main{max-width:720px}
 .tools{justify-content:center}
 .tools button{min-height:40px;font-size:14px}
 @media (prefers-reduced-motion:reduce){.lp-a,.lp-b{animation:none}}
-.window.solo{grid-template-columns:1fr}.window.solo #seatR{display:none}.window.solo .seat{aspect-ratio:4/5}
+.window.solo{grid-template-columns:1fr}.window.solo #seatR{display:none}.window.solo .seat{aspect-ratio:1/1}
 .solo-only{display:none}body.solo .solo-only{display:block}body.solo .duo-only{display:none!important}
 /* ---------- layout adapts to the device ---------- */
 body.desktop main{max-width:1180px}
@@ -119,6 +119,9 @@ body.phone .shutter{position:sticky;bottom:max(12px,env(safe-area-inset-bottom))
 body.phone .tools button{flex:1}
 body.phone .stage{height:min(70svh,620px)}
 body.solo .thumbs div{grid-template-columns:1fr}body.solo .thumbs span{display:none}
+.thumbs .can-retake{cursor:pointer;position:relative;border-style:solid}
+.thumbs .picked{outline:3px solid var(--rose);outline-offset:2px}
+.thumbs .picked::after{content:"Retake";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--rose);color:#fff;font-size:12px;padding:2px 8px;border-radius:99px}
 </style>
 </head>
 <body>
@@ -195,6 +198,7 @@ body.solo .thumbs div{grid-template-columns:1fr}body.solo .thumbs span{display:n
     <p class="note duo-only" style="text-align:center">Stuck? <b>Reconnect</b> tries again. <b>Change booth</b> opens a fresh room with a new link, and brings them along if they're inside.</p>
 
     <div class="thumbs" id="thumbs"></div>
+    <p class="note hidden" id="thumbHint" style="text-align:center">Tap a photo to retake just that one.</p>
   </div>
   <div class="colB stack">
 
@@ -312,7 +316,7 @@ window.AT_renderStrip = async function(o){
   /* 1. Movie ticket: blue stamp edge, cream ticket, red rules, seats side by side */
   movie(){
     const BLUE="#2f5e98", RED="#b8302f", CREAM="#f8f2e4";
-    const FW=588, FH=Math.round(FW*2/3), G=20, y0=46, top=y0+268;
+    const FW=588, FH=Math.round(FW*(o.ratio||2/3)), G=20, y0=46, top=y0+268;
     const endF = top+4*FH+3*G, H = endF+28+22+100+24+46;
     const [c,x]=canvas(H);
     x.fillStyle=BLUE; x.fillRect(0,0,W,H);
@@ -353,7 +357,7 @@ window.AT_renderStrip = async function(o){
   /* 2. Boarding pass: from one city to the other */
   boarding(){
     const MAUVE="#7a5876", INK="#2f2430", MUTE="#8c7c88", CARD="#fbf7f1", BG="#e8dde4";
-    const FW=604, FH=Math.round(FW*2/3), G=18, top=372, endF=top+4*FH+3*G, H=endF+58+120+60;
+    const FW=604, FH=Math.round(FW*(o.ratio||2/3)), G=18, top=372, endF=top+4*FH+3*G, H=endF+58+120+60;
     const [c,x]=canvas(H);
     x.fillStyle=BG; x.fillRect(0,0,W,H);
     const rr=(X,Y,w,h,r)=>{ x.beginPath(); x.moveTo(X+r,Y); x.arcTo(X+w,Y,X+w,Y+h,r); x.arcTo(X+w,Y+h,X,Y+h,r); x.arcTo(X,Y+h,X,Y,r); x.arcTo(X,Y,X+w,Y,r); x.closePath(); };
@@ -387,7 +391,7 @@ window.AT_renderStrip = async function(o){
   /* 3. Airmail: chevron border, stamp, postmark, to/from lines */
   airmail(){
     const PAPER="#f8f2e6", RED="#c4433c", BLUE="#2d5a97", INK="#2b3550";
-    const FW=576, FH=Math.round(FW*2/3), G=30, top=250, endF=top+4*FH+3*G, H=endF+(o.caption?250:205);
+    const FW=576, FH=Math.round(FW*(o.ratio||2/3)), G=30, top=250, endF=top+4*FH+3*G, H=endF+(o.caption?250:205);
     const [c,x]=canvas(H);
     x.fillStyle=PAPER; x.fillRect(0,0,W,H);
     // chevron border
@@ -426,7 +430,7 @@ window.AT_renderStrip = async function(o){
   /* 4. Film negative: dark strip, sprocket holes, frame numbers */
   film(){
     const BASE="#1a1516", HOLE="#e9e2d8", ORANGE="#e3893d", CREAM="#efe4d8";
-    const FW=576, FH=Math.round(FW*2/3), G=48, top=86, endF=top+4*FH+3*G, H=endF+190;
+    const FW=576, FH=Math.round(FW*(o.ratio||2/3)), G=48, top=86, endF=top+4*FH+3*G, H=endF+190;
     const [c,x]=canvas(H);
     x.fillStyle=BASE; x.fillRect(0,0,W,H);
     x.fillStyle=HOLE; const hole=(X,Y)=>{ x.beginPath(); x.roundRect ? x.roundRect(X,Y,18,26,4) : x.rect(X,Y,18,26); x.fill(); };
@@ -442,7 +446,7 @@ window.AT_renderStrip = async function(o){
   /* 5. Cream: the quiet original, with the date stamp and two cities */
   cream(){
     const PAPER="#f6efe4", INK="#3a2a26", MUTE="#8b766e";
-    const FW=640, FH=Math.round(FW*2/3), G=22, top=40, endF=top+4*FH+3*G, H=endF+190;
+    const FW=640, FH=Math.round(FW*(o.ratio||2/3)), G=22, top=40, endF=top+4*FH+3*G, H=endF+190;
     const [c,x]=canvas(H);
     x.fillStyle=PAPER; x.fillRect(0,0,W,H);
     for(let i=0;i<4;i++) photo(x,40,top+i*(FH+G),FW,FH,i,PAPER);
@@ -552,7 +556,7 @@ let localStream = null, remoteStream = null, them = null, remoteLive = false;
 let look = {filter:"bloom", style:"movie", caption:""};
 let round = 1, session = null, counting = false, stripDone = false;
 const CID = (()=>{ let v=ls.get("at-cid"); if(!v || !/^[a-z0-9]{6,40}$/.test(v)){ v=newCode()+newCode(); ls.set("at-cid",v); } return v; })();
-let solo = false, restarting = false, live = {frames:[], playing:false, ready:false}, pendingSnap = 0, stripBlob = null, rendered = "", drawToken = 0, wakeLock = null;
+let solo = false, retakeN = 0, memT = null, restarting = false, live = {frames:[], playing:false, ready:false}, pendingSnap = 0, stripBlob = null, rendered = "", drawToken = 0, wakeLock = null;
 
 /* ---------- entry ---------- */
 $("#nm").value = myName;
@@ -568,7 +572,9 @@ $("#go").onclick = async ()=>{
   if(!code){ code = newCode(); history.replaceState(null,"","#"+code); }
   $("#landing").classList.add("hidden"); $("#topbar").classList.remove("hidden"); $("#room").classList.remove("hidden");
   $("#link").textContent = location.href;
+  const had = restore();
   buildChips(); renderSeats(); renderThumbs(); renderControls(); keepAwake();
+  if(had){ toast("Picked up where you left off"); if(stripDone) drawStrip(false); }
   const ok = await window.__lk;
   if(!ok || !LK()){ setStatus("Couldn't load the connection. Check your internet and reload."); return; }
   connect();
@@ -592,10 +598,15 @@ async function startCamera(){
   if(!window.isSecureContext || !navigator.mediaDevices){ toast("The camera only works when this page is opened from its https link."); return false; }
   try{
     localStream = await navigator.mediaDevices.getUserMedia(CAM);
-    watchTrack(); return true;
+    await widestView(localStream); watchTrack(); return true;
   }catch(e){ toast("Camera blocked. Allow camera and microphone for this site, then try again."); return false; }
 }
-const CAM = {video:{facingMode:"user",width:{ideal:960},height:{ideal:1280}},audio:{echoCancellation:true,noiseSuppression:true}};
+const CAM = {video:{facingMode:"user",width:{ideal:1280},height:{ideal:960}},audio:{echoCancellation:true,noiseSuppression:true}};
+/* phones often start the front camera cropped in; ask for the widest view it has */
+async function widestView(stream){
+  const vt = stream && stream.getVideoTracks()[0]; if(!vt || !vt.getCapabilities) return;
+  try{ const c = vt.getCapabilities(); if(c.zoom && typeof c.zoom.min==="number") await vt.applyConstraints({advanced:[{zoom:c.zoom.min}]}); }catch{}
+}
 /* camera keeper: if the camera stops (app switch, another app grabbing it, a glitch), turn it back on */
 function watchTrack(){
   const vt = localStream && localStream.getVideoTracks()[0]; if(!vt) return;
@@ -609,7 +620,7 @@ async function restartCamera(){
   try{
     const s = await navigator.mediaDevices.getUserMedia(CAM);
     s.getAudioTracks().forEach(t=>t.enabled=micOn);
-    localStream = s; watchTrack();
+    localStream = s; await widestView(s); watchTrack();
     try{ if(myPubs.video && myPubs.video.track) await myPubs.video.track.replaceTrack(s.getVideoTracks()[0]); }catch{}
     try{ if(myPubs.audio && myPubs.audio.track) await myPubs.audio.track.replaceTrack(s.getAudioTracks()[0]); }catch{}
     $("#camBack").classList.add("hidden");
@@ -704,7 +715,7 @@ function wireRoom(r){
     if(room!==r) return;
     room=null; myPubs={video:null,audio:null}; remoteStream=null; remoteLive=false;
     const R = LK().DisconnectReason || {};
-    if(remoteId){ const was=them&&them.name; remoteId=null; them=null; if(!stripDone) resetRound(false); if(was && reason!==R.CLIENT_INITIATED) {} }
+    if(remoteId){ remoteId=null; them=null; if(session) session.expect=[]; persist(); }
     renderSeats(); renderControls();
     if(reason===R.DUPLICATE_IDENTITY){ wantOnline=false; $("#elsewhere").classList.remove("hidden"); setStatus("This booth is open on another tab or device."); return; }
     if(wantOnline){ setStatus("Connection lost. Reconnecting…"); clearTimeout(retryT); retryT=setTimeout(connect,1500); }
@@ -724,7 +735,11 @@ function onJoin(p){
   remoteId = p.identity;
   role = CID < p.identity ? "host" : "guest";
   them = {name:clean(p.name,20)||(them&&them.name)||"Them", tz:(them&&them.tz)||"", id:p.identity};
-  if(fresh){ resetRound(false); sendMsg({t:"hello",name:myName,tz,r:round,look}); toast(them.name+" stepped in"); }
+  if(fresh){
+    if(session && session.partner && session.partner!==p.identity) resetRound(false);
+    if(session){ session.partner = p.identity; session.expect = []; }
+    sendHello(); toast(them.name+" stepped in");
+  }
   renderSeats(); renderControls();
 }
 async function leaveRoom(){
@@ -732,20 +747,32 @@ async function leaveRoom(){
   const r=room; room=null; try{ r && await r.disconnect(); }catch{}
   $("#audioSink").textContent="";
   myPubs={video:null,audio:null}; remoteId=null; them=null; remoteStream=null; remoteLive=false; weak=false; chunks={};
-  resetRound(false); renderSeats(); renderControls();
+  if(session) session.expect=[];
+  renderSeats(); renderControls();
 }
 async function moveTo(newCode_, tell){
   if(tell && remoteId){ sendMsg({t:"move",code:newCode_}); await sleep(500); }
   await leaveRoom();
-  code=newCode_; round=1; history.replaceState(null,"","#"+code); $("#link").textContent=location.href;
+  code=newCode_; round=1; resetRound(false); history.replaceState(null,"","#"+code); $("#link").textContent=location.href;
   connect();
 }
 $("#reconnect").onclick = async ()=>{ $("#reconnect").disabled=true; await leaveRoom(); setStatus("Reconnecting…"); await connect(); $("#reconnect").disabled=false; };
 $("#changeBooth").onclick = async ()=>{ const had=!!remoteId; $("#changeBooth").disabled=true; await moveTo(newCode(), true); $("#changeBooth").disabled=false; $("#invite").classList.remove("hidden"); toast(had ? "New booth opened. They'll follow you in." : "New booth opened. Send them the new link."); };
+function sendHello(){
+  const have = side=>session ? [1,2,3,4].filter(n=>session[side][n-1]) : [];
+  sendMsg({t:"hello",name:myName,tz,r:round,look,mine:have(mySide()),theirs:have(otherSide())});
+}
+function resendMine(missing){
+  if(!session) return;
+  for(const n of missing){
+    const img=session[mySide()][n-1]; if(img) sendMsg({t:"shot",r:round,n,img});
+    const l=session.live[mySide()][n-1]; if(l) sendMsg({t:"live",r:round,n,frames:l.frames,key:l.key});
+  }
+}
 function partnerLeft(){
   const was = them && them.name;
   remoteId=null; them=null; remoteStream=null; remoteLive=false; weak=false;
-  if(!stripDone) resetRound(false);
+  if(session) session.expect=[]; persist();
   renderSeats(); renderControls(); if(was) toast(was+" stepped out");
 }
 function showFull(){ wantOnline=false; clearTimeout(retryT); try{ room && room.disconnect(); }catch{} localStream && localStream.getTracks().forEach(t=>t.stop()); $("#room").classList.add("hidden"); $("#landing").classList.add("hidden"); $("#topbar").classList.remove("hidden"); $("#full").classList.remove("hidden"); }
@@ -783,14 +810,19 @@ function onData(d){
     if(them){ them.name = clean(d.name,20)||them.name; them.tz = clean(d.tz,60); }
     if(Number.isInteger(d.r) && d.r>round){ round=d.r; resetRound(false); }
     if(d.look && role==="guest") applyLook(d.look,false);
-    renderSeats(); renderControls();
+    if(session && them){ session.names[otherSide()]=them.name; session.tz[otherSide()]=them.tz; session.partner=them.id; }
+    if(Number.isInteger(d.r) && d.r===round && Array.isArray(d.theirs)){
+      const theyHave = d.theirs.filter(n=>Number.isInteger(n));
+      resendMine([1,2,3,4].filter(n=>!theyHave.includes(n)));
+    }
+    renderSeats(); renderThumbs(); renderControls();
   }
-  else if(d.t==="snap"){ if(d.r!==round) return; if(!counting && d.n===nextN()) snap(d.n); else if(counting && d.n>nextN()) pendingSnap=d.n; }
+  else if(d.t==="snap"){ if(d.r!==round || !(d.n>=1 && d.n<=4)) return; if(!counting) snap(d.n); else pendingSnap=d.n; }
   else if(d.t==="shot" && Number.isInteger(d.n) && d.n>=1 && d.n<=4 && d.r===round && typeof d.img==="string" && d.img.startsWith("data:image/jpeg")){
-    ensureSession(); session[otherSide()][d.n-1]=d.img; renderThumbs(); renderControls(); maybeDevelop(); }
+    ensureSession(); session[otherSide()][d.n-1]=d.img; delete session.expect[d.n-1]; renderThumbs(); renderControls(); maybeDevelop(); refreshStrip(); persist(); }
   else if(d.t==="live" && Number.isInteger(d.n) && d.n>=1 && d.n<=4 && d.r===round && Array.isArray(d.frames)){
     const fr=d.frames.filter(f=>typeof f==="string" && f.startsWith("data:image/jpeg")).slice(0,16);
-    if(fr.length){ ensureSession(); session.live[otherSide()][d.n-1]={frames:fr,key:Math.min(Math.max(0,d.key|0),fr.length-1)}; maybeLive(); } }
+    if(fr.length){ ensureSession(); session.live[otherSide()][d.n-1]={frames:fr,key:Math.min(Math.max(0,d.key|0),fr.length-1)}; maybeLive(); persist(); } }
   else if(d.t==="round" && Number.isInteger(d.r) && d.r>round){ round=d.r; resetRound(false); }
   else if(d.t==="look" && d.look) applyLook(d.look,false);
   else if(d.t==="move" && typeof d.code==="string" && /^[a-z0-9]{4,16}$/.test(d.code) && d.code!==code){ toast((them?them.name:"They")+" moved you both to a new booth"); moveTo(d.code,false); }
@@ -802,7 +834,12 @@ function setStatus(m){ statusMsg = m||""; renderControls(); }
 function ready(){ return solo ? !!localStream : !!(them && room && remoteLive); }
 const mySide = ()=>role==="guest"?"guest":"host";
 const otherSide = ()=>role==="guest"?"host":"guest";
-function nextN(){ if(!session) return 1; const a=session[mySide()]; for(let i=0;i<4;i++) if(!a[i]) return i+1; return 0; }
+function nextN(){
+  if(!session) return 1;
+  const a=session[mySide()], b=session[otherSide()], ex=session.expect||[];
+  for(let i=0;i<4;i++) if(!a[i] || (!solo && them && !b[i] && !(ex[i] && Date.now()-ex[i]<15000))) return i+1;
+  return 0;
+}
 function renderControls(){
   const s = $("#status"), sh=$("#shoot"), nt=$("#shootNote");
   let msg = statusMsg;
@@ -813,6 +850,7 @@ function renderControls(){
   s.textContent = msg; $("#dot").classList.toggle("on", !!(them&&remoteLive) || solo);
   $("#invite").classList.toggle("hidden", !!them || solo);
   const n = nextN();
+  if(retakeN && !counting && ready()){ sh.textContent = "Retake photo "+retakeN; sh.disabled = false; nt.textContent = solo ? "Only this photo is replaced. Tap it again to cancel." : "Only this photo is replaced, for both of you. Tap it again to cancel."; return; }
   if(solo){
     if(counting){ sh.textContent = "Smile…"; sh.disabled = true; nt.textContent = ""; }
     else if(stripDone){ sh.textContent = "Start a new strip"; sh.disabled = false; nt.textContent = "Your strip is below."; }
@@ -858,28 +896,64 @@ function applyLook(l,share){
   look = {filter:FILTERS.some(f=>f.id===l.filter)?l.filter:"bloom", style:STYLES.some(s=>s.id===l.style)?l.style:"movie", caption:clean(l.caption,40)};
   buildChips(); document.querySelectorAll(".seat video").forEach(v=>v.style.filter=curFilter().css);
   if(share) sendMsg({t:"look",look});
+  persist();
   if(stripDone) drawStrip(false);
 }
 let capT; $("#cap").oninput = e=>{ clearTimeout(capT); capT=setTimeout(()=>applyLook({...look,caption:e.target.value},true),350); };
 
 /* ---------- shooting: one press per photo ---------- */
 function ensureSession(){
-  if(session) return;
-  session = {sid:code+"-"+round, host:[], guest:[], live:{host:[],guest:[]}, at:Date.now(), duo:!solo, names:{host:"",guest:""}, tz:{host:"",guest:""}, saved:false};
+  if(session){ if(them && !session.partner) session.partner=them.id; return; }
+  session = {sid:code+"-"+round, host:[], guest:[], live:{host:[],guest:[]}, expect:[], partner:(them&&them.id)||"", at:Date.now(), duo:!solo, names:{host:"",guest:""}, tz:{host:"",guest:""}, saved:false};
   session.names[mySide()]=myName; session.tz[mySide()]=tz;
   if(them){ session.names[otherSide()]=them.name; session.tz[otherSide()]=them.tz; }
 }
+function memKey(){ return "at-mem-"+code+"-"+CID; }
+function persist(){
+  if(solo || !code) return;
+  clearTimeout(memT);
+  memT=setTimeout(()=>{
+    const base={v:1,at:Date.now(),round,look,role,stripDone,session};
+    try{ localStorage.setItem(memKey(),JSON.stringify(base)); }
+    catch{ try{ const s=session?{...session,live:{host:[],guest:[]}}:null; localStorage.setItem(memKey(),JSON.stringify({...base,session:s})); }catch{} }
+  },700);
+}
+function restore(){
+  if(solo || !code) return false;
+  let m=null; try{ m=JSON.parse(localStorage.getItem(memKey())||"null"); }catch{}
+  if(!m || m.v!==1 || Date.now()-m.at>36*3600*1000) return false;
+  round = Number.isInteger(m.round)&&m.round>0 ? m.round : 1;
+  if(m.look) look = {...look, ...m.look};
+  if(m.role==="guest"||m.role==="host") role = m.role;
+  if(m.session && m.session.sid===code+"-"+round){ session = m.session; session.expect=[]; session.live = session.live || {host:[],guest:[]}; }
+  stripDone = !!(m.stripDone && session && complete());
+  return !!session;
+}
+setInterval(()=>{ try{ for(let i=localStorage.length-1;i>=0;i--){ const k=localStorage.key(i); if(k && k.startsWith("at-mem-")){ const m=JSON.parse(localStorage.getItem(k)||"{}"); if(Date.now()-(m.at||0)>48*3600*1000) localStorage.removeItem(k); } } }catch{} },60000);
 function resetRound(share){
-  session=null; stripDone=false; counting=false; rendered=""; drawToken++; stopLive(); live={frames:[],playing:false,ready:false}; mainStrip=null; liveVideo=null; $("#dlLive").disabled=true;
+  session=null; retakeN=0; stripDone=false; counting=false; rendered=""; drawToken++; stopLive(); live={frames:[],playing:false,ready:false}; mainStrip=null; liveVideo=null; $("#dlLive").disabled=true;
   $("#result").classList.add("hidden"); renderThumbs(); renderControls();
   if(share) sendMsg({t:"round",r:round});
+  persist();
 }
 $("#shoot").onclick = ()=>{
   if(!ready() || counting) return;
+  if(retakeN){ const n=retakeN; retakeN=0; sendMsg({t:"snap",r:round,n}); snap(n); return; }
   if(stripDone){ round++; resetRound(true); return; }
   const n = nextN(); if(!n) return;
   sendMsg({t:"snap",r:round,n}); snap(n);
 };
+function pickRetake(n){
+  if(counting || !session || !(session.host[n-1]||session.guest[n-1])) return;
+  retakeN = retakeN===n ? 0 : n; renderThumbs(); renderControls();
+  if(retakeN) $("#shoot").scrollIntoView({behavior:"smooth",block:"center"});
+}
+let refreshT=null;
+function refreshStrip(){
+  if(!stripDone || !complete()) return;
+  clearTimeout(refreshT);
+  refreshT=setTimeout(()=>{ if(!stripDone) return; session.saved=false; rendered=""; live.ready=false; liveVideo=null; drawStrip(false); },900);
+}
 async function snap(n){
   if(counting) return;
   counting = true; ensureSession(); renderControls();
@@ -890,13 +964,13 @@ async function snap(n){
   $("#count").textContent="";
   const img = grab(); const key = burst.length; const kf = grab(240,320,.7); if(kf) burst.push(kf);
   const f=$("#flash"); f.classList.add("on"); requestAnimationFrame(()=>requestAnimationFrame(()=>f.classList.remove("on")));
-  if(img && session){ session[mySide()][n-1]=img; sendMsg({t:"shot",r:round,n,img}); }
+  if(img && session){ session[mySide()][n-1]=img; if(!solo && them) session.expect[n-1]=Date.now(); sendMsg({t:"shot",r:round,n,img}); }
   await sleep(600); clearInterval(bt);
   if(session && burst.length){ session.live[mySide()][n-1]={frames:burst,key}; sendMsg({t:"live",r:round,n,frames:burst,key}); }
   $("#frameno").classList.add("hidden");
-  counting = false; renderThumbs(); renderControls(); maybeDevelop();
+  counting = false; renderThumbs(); renderControls(); maybeDevelop(); refreshStrip(); persist();
   maybeLive();
-  if(pendingSnap && pendingSnap===nextN()){ const p=pendingSnap; pendingSnap=0; snap(p); } else pendingSnap=0;
+  if(pendingSnap){ const p=pendingSnap; pendingSnap=0; snap(p); }
 }
 function grab(w,h,q){
   w=w||600; h=h||800;
@@ -912,13 +986,15 @@ function maybeDevelop(){ if(!counting && complete() && !stripDone){ stripDone=tr
 function renderThumbs(){
   const box=$("#thumbs"); box.textContent="";
   for(let i=0;i<4;i++){ const d=document.createElement("div");
+    if(session && (session.host[i]||session.guest[i])){ d.className="can-retake"+(retakeN===i+1?" picked":""); d.tabIndex=0; d.setAttribute("role","button"); d.setAttribute("aria-label",(retakeN===i+1?"Cancel retake of photo ":"Retake photo ")+(i+1)); d.onclick=()=>pickRetake(i+1); d.onkeydown=e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); pickRetake(i+1); } }; }
     ["host","guest"].forEach(side=>{ const src=session&&session[side][i]; if(src){ const im=new Image(); im.src=src; im.alt=""; d.append(im);} else if(session && (session.host[i]||session.guest[i])){ const e=document.createElement("span"); d.append(e);} });
     box.append(d); }
+  $("#thumbHint").classList.toggle("hidden", !(session && (session.host.some(Boolean)||session.guest.some(Boolean))));
 }
 
 /* ---------- the strip, as a 3D object with live photos ---------- */
 let mainStrip = null, liveT = null, liveIdx = 0, liveDir = 1, liveVideo = null, liveDriveT = null;
-const stripOpts = ()=>({template:look.style, filter:look.filter, caption:look.caption, names:session.names, tz:session.tz, at:session.at, sid:session.sid, photos:{host:session.host,guest:session.guest}, duo:!solo});
+const stripOpts = ()=>({template:look.style, filter:look.filter, caption:look.caption, names:session.names, tz:session.tz, at:session.at, sid:session.sid, photos:{host:session.host,guest:session.guest}, duo:!solo, ratio: solo ? 1 : 2/3});
 async function drawStrip(animate){
   if(!session) return;
   const key = session.sid+JSON.stringify(look);
